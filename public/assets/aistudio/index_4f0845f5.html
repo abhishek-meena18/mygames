@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Home — My Games</title>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0f1020;
+      color: #eaeaf5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---------- Header ---------- */
+    header {
+      background: linear-gradient(135deg, #1b1d3a, #2a1f4d);
+      padding: 18px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2e3160;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .brand {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #7c5cff, #22d3ee);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .user-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #7c5cff, #22d3ee);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 1rem;
+      color: #0f1020;
+      border: 2px solid #3d3f70;
+    }
+
+    .user-meta { line-height: 1.3; }
+    .user-name { font-size: 0.95rem; font-weight: 600; }
+    .user-status { font-size: 0.75rem; color: #8b8fb8; }
+
+    /* ---------- Layout ---------- */
+    main {
+      flex: 1;
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 24px 60px;
+    }
+
+    .welcome { margin-bottom: 34px; }
+    .welcome h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); margin-bottom: 8px; }
+    .welcome p { color: #9a9ec9; font-size: 0.98rem; }
+
+    .section-title {
+      font-size: 1.25rem;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ---------- Games Grid ---------- */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 22px;
+    }
+
+    .game-card {
+      background: linear-gradient(160deg, #1a1c38, #241c44);
+      border: 1px solid #33366b;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .game-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 20px 45px rgba(124, 92, 255, 0.25);
+    }
+
+    .game-art {
+      height: 150px;
+      display: grid;
+      place-items: center;
+      font-size: 3rem;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(124, 92, 255, 0.55), transparent 55%),
+        radial-gradient(circle at 75% 70%, rgba(34, 211, 238, 0.45), transparent 55%),
+        #14162c;
+    }
+
+    .game-info {
+      padding: 18px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .badge {
+      align-self: flex-start;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.15);
+      color: #22d3ee;
+      border: 1px solid rgba(34, 211, 238, 0.4);
+    }
+
+    .game-info h2 { font-size: 1.15rem; }
+    .game-info p {
+      color: #9a9ec9;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      flex: 1;
+    }
+
+    /* ---------- Play link ---------- */
+    .play-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #0f1020;
+      background: linear-gradient(90deg, #7c5cff, #22d3ee);
+      box-shadow: 0 6px 18px rgba(124, 92, 255, 0.35);
+      transition: filter 0.2s ease, transform 0.15s ease;
+    }
+
+    .play-btn:hover { filter: brightness(1.12); transform: translateY(-2px); }
+    .play-btn:active { transform: translateY(0); }
+
+    /* ---------- Footer ---------- */
+    footer {
+      text-align: center;
+      padding: 22px;
+      font-size: 0.8rem;
+      color: #6e72a0;
+      border-top: 1px solid #23264a;
+    }
+
+    @media (max-width: 520px) {
+      .game-art { height: 130px; font-size: 2.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= HEADER ================= -->
+  <header>
+    <div class="brand">🎮 MyGameHub</div>
+
+    <div class="user-box">
+      <div class="avatar">G</div>
+      <div class="user-meta">
+        <div class="user-name"> Gamer</div>
+        <div class="user-status">● Offline</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN ================= -->
+  <main>
+    <section class="welcome">
+      <h1>Welcome back, Gamer! 👋</h1>
+      <p>Pick a game below and jump back in. More games coming soon!</p>
+    </section>
+
+    <h2 class="section-title">🕹️ Your Games</h2>
+
+    <!-- ============ GAMES GRID ============ -->
+    <section class="games-grid">
+
+      <!-- GAME 1 -->
+      <article class="game-card">
+        <div class="game-art">🎳</div>
+        <div class="game-info">
+          <span class="badge">Shooter Game</span>
+          <h2>Pin Shooter</h2>
+          <p>Dodge asteroids, collect stars, and beat your highest distance.</p>
+          <a class="play-btn" href="Games/pin.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <!-- GAME 2 -->
+      <article class="game-card">
+        <div class="game-art">🎯</div>
+        <div class="game-info">
+          <span class="badge"> Archery </span>
+          <h2>Archery</h2>
+          <p>Fit the blocks, clear the lines, and solve increasingly tricky boards.</p>
+          <a class="play-btn" href="Games/arch.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <!-- GAME 3 -->
+      <article class="game-card">
+        <div class="game-art">⚔️</div>
+        <div class="game-info">
+          <span class="badge">Action</span>
+          <h2>Pong Game</h2>
+          <p>Fight monsters, grab loot, and escape the dungeon before time runs out.</p>
+          <a class="play-btn" href="Games/pong.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <!-- GAME 4 -->
+      <article class="game-card">
+        <div class="game-art">🏎️</div>
+        <div class="game-info">
+          <span class="badge">Racing</span>
+          <h2> Car Race</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/race.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">❌⭕</div>
+        <div class="game-info">
+          <span class="badge"> Tic Tac </span>
+          <h2>Tic Tac Toe Pro ❌⭕</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/tic.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🏀 </div>
+        <div class="game-info">
+          <span class="badge">Hoop Shoot</span>
+          <h2> Basketball Shoot</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/basket.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🦘 </div>
+        <div class="game-info">
+          <span class="badge">Sky Jumper</span>
+          <h2>Doodle Jump Style</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/sky.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">🏒 </div>
+        <div class="game-info">
+          <span class="badge">Air Hockey</span>
+          <h2>Air Hockey</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/air.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🥷</div>
+        <div class="game-info">
+          <span class="badge">Fruit/Ninja Arcade</span>
+          <h2>Slice Reflex</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/slice.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+
+
+      <article class="game-card">
+        <div class="game-art"> 🐸</div>
+        <div class="game-info">
+          <span class="badge">Crossy Road Style</span>
+          <h2> Highway Hopper</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/highway.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🔴🟡 </div>
+        <div class="game-info">
+          <span class="badge">4-in-a-Row</span>
+          <h2> Connect Four</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/connect.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">💣 </div>
+        <div class="game-info">
+          <span class="badge"> Minesweeper Classic</span>
+          <h2>Minesweeper Classic</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/mine.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🏹 </div>
+        <div class="game-info">
+          <span class="badge"> Archery Master</span>
+          <h2>Archery Master</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/archery.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+
+      <article class="game-card">
+        <div class="game-art">🫧 </div>
+        <div class="game-info">
+          <span class="badge">Bubble Shooter</span>
+          <h2>Bubble Shooter</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/bubble.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">🧱 </div>
+        <div class="game-info">
+          <span class="badge">Breakout</span>
+          <h2>Brick Breaker</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/brick.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">🟦 </div>
+        <div class="game-info">
+          <span class="badge">Grid Block Puzzle</span>
+          <h2>Block Blast </h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/blockblast.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art"> 🎹 </div>
+        <div class="game-info">
+          <span class="badge">Piano Tiles Reflex</span>
+          <h2>Piano Tiles Reflex</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/piano.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">🏗️ </div>
+        <div class="game-info">
+          <span class="badge">Crane Drop</span>
+          <h2> Stack Tower</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/stack.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+
+      <article class="game-card">
+        <div class="game-art">🦖 </div>
+        <div class="game-info">
+          <span class="badge">Runner</span>
+          <h2> Dino Dash</h2>
+          <p>Race against rivals on twisting tracks and chase the best lap time.</p>
+          <a class="play-btn" href="Games/dino.html" target="_blank" rel="noopener">▶ Play Now</a>
+        </div>
+      </article>
+      <!-- ADD MORE GAMES: copy one <article> block above and change the link/title/description -->
+
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer>
+    © 2025 MyGameHub — All rights reserved.
+  </footer>
+
+</body>
+</html>

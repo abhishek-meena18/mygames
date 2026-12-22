@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pong 🏓</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: #0a0a1f;
+    font-family: 'Arial', sans-serif;
+    color: #fff;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px 12px;
+  }
+
+  /* Game area */
+  .game-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 0 50px rgba(0, 229, 255, 0.35);
+    display: block;
+    width: 100%;
+    max-width: 800px;
+    max-height: 52vh;
+    touch-action: none;
+  }
+
+  /* Top control bar */
+  .controls-bar {
+    margin-top: 10px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .ctrl-btn {
+    padding: 7px 14px;
+    border: 2px solid #00e5ff;
+    background: transparent;
+    color: #00e5ff;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: bold;
+    transition: all 0.2s;
+  }
+  .ctrl-btn.active {
+    background: #00e5ff;
+    color: #0a0a1f;
+    box-shadow: 0 0 15px #00e5ff;
+  }
+
+  /* Start button */
+  .start-btn {
+    margin-top: 10px;
+    padding: 10px 36px;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(90deg, #00e5ff, #ff4081);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 0 25px rgba(0, 229, 255, 0.5);
+  }
+  .start-btn:active { transform: scale(0.96); }
+
+  /* Mobile touch controls — blue circle wali jagah par */
+  .touch-controls {
+    display: none;
+    width: 100%;
+    max-width: 800px;
+    margin-top: 14px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+
+  /* AI mode: 2 buttons horizontal (Left=UP, Right=DOWN) */
+  .touch-controls.ai-mode {
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .touch-controls.ai-mode .right-controls {
+    display: none;
+  }
+
+  .touch-side {
+    display: flex;
+    gap: 12px;
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* Rounded Box Button (Circle NAHI) */
+  .touch-btn {
+    width: 100%;
+    max-width: 150px;
+    height: 72px;
+    border-radius: 16px; /* Box shape, circle nahi */
+    border: 2px solid #00e5ff;
+    background: rgba(0, 229, 255, 0.14);
+    backdrop-filter: blur(8px);
+    color: #00e5ff;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 2px;
+    transition: background 0.15s, transform 0.1s;
+    touch-action: none;
+  }
+
+  .touch-btn .arrow {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  .touch-btn .lbl {
+    font-size: 0.7rem;
+    opacity: 0.85;
+  }
+
+  .touch-btn:active, .touch-btn.pressed {
+    background: rgba(0, 229, 255, 0.45);
+    color: #fff;
+    transform: scale(0.96);
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.7);
+  }
+
+  .touch-btn.right-side {
+    border-color: #ff4081;
+    background: rgba(255, 64, 129, 0.14);
+    color: #ff4081;
+  }
+
+  .touch-btn.right-side:active, .touch-btn.right-side.pressed {
+    background: rgba(255, 64, 129, 0.45);
+    color: #fff;
+    box-shadow: 0 0 20px rgba(255, 64, 129, 0.7);
+  }
+
+  /* Show on mobile / touch screens */
+  @media (hover: none) and (pointer: coarse), (max-width: 768px) {
+    .touch-controls { display: flex; }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-area">
+  <canvas id="game" width="800" height="500"></canvas>
+
+  <div class="controls-bar">
+    <button class="ctrl-btn active" data-mode="ai">🤖 vs AI</button>
+    <button class="ctrl-btn" data-mode="pvp">👥 2 Players</button>
+    <button class="ctrl-btn" data-diff="easy">😊 Easy</button>
+    <button class="ctrl-btn active" data-diff="medium">😐 Medium</button>
+    <button class="ctrl-btn" data-diff="hard">😈 Hard</button>
+  </div>
+
+  <button class="start-btn" id="startBtn">▶ Start Game</button>
+</div>
+
+<!-- Mobile Touch Controls (Blue circle wali jagah) -->
+<div class="touch-controls ai-mode" id="touchControls">
+
+  <!-- Left Button (UP) + Right Button (DOWN) — AI Mode -->
+  <div class="touch-side left-controls">
+    <button class="touch-btn" data-paddle="left" data-dir="-1">
+      <span class="arrow">▲</span>
+      <span class="lbl">UP</span>
+    </button>
+    <button class="touch-btn" data-paddle="left" data-dir="1">
+      <span class="arrow">▼</span>
+      <span class="lbl">DOWN</span>
+    </button>
+  </div>
+
+  <!-- PVP Mode extra buttons -->
+  <div class="touch-side right-controls">
+    <button class="touch-btn right-side" data-paddle="right" data-dir="-1">
+      <span class="arrow">▲</span>
+      <span class="lbl">UP</span>
+    </button>
+    <button class="touch-btn right-side" data-paddle="right" data-dir="1">
+      <span class="arrow">▼</span>
+      <span class="lbl">DOWN</span>
+    </button>
+  </div>
+
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('startBtn');
+const touchControls = document.getElementById('touchControls');
+
+const W = canvas.width;
+const H = canvas.height;
+
+const PADDLE_W = 14;
+const PADDLE_H = 100;
+const PADDLE_P = 100;  
+const PADDLE_SPEED = 7;
+const BALL_SIZE = 14;
+const BALL_SPEED_START = 6;
+const BALL_SPEED_MAX = 14;
+const WIN_SCORE = 5;
+
+let leftPaddle, rightPaddle, ball;
+let scoreLeft, scoreRight;
+let gameState;
+let mode = 'ai';
+let difficulty = 'medium';
+let keys = {};
+let touchState = { leftUp: false, leftDown: false, rightUp: false, rightDown: false };
+let frameCount = 0;
+let ballTrail = [];
+let particles = [];
+
+// Sound
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playTone(freq, dur, type = 'square', vol = 0.1) {
+  try {
+    const c = getAudioCtx();
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + dur);
+  } catch(e) {}
+}
+const sounds = {
+  paddle() { playTone(440, 0.08, 'square', 0.12); },
+  wall()   { playTone(220, 0.06, 'square', 0.08); },
+  score()  { playTone(660, 0.15, 'sine', 0.15);
+             setTimeout(() => playTone(880, 0.15, 'sine', 0.12), 100); },
+  win()    { [523, 659, 784, 1047].forEach((f,i) =>
+             setTimeout(() => playTone(f, 0.2, 'sine', 0.15), i*100)); }
+};
+
+function resetGame() {
+  leftPaddle = { x: 20, y: H/2 - PADDLE_P/2, vy: 0 };
+  rightPaddle = { x: W - 20 - PADDLE_W, y: H/2 - PADDLE_H/2, vy: 0 };
+  scoreLeft = 0;
+  scoreRight = 0;
+  ballTrail = [];
+  particles = [];
+  resetBall(Math.random() < 0.5 ? 1 : -1);
+  gameState = 'ready';
+  updateStartBtn();
+}
+
+function resetBall(dir) {
+  ball = {
+    x: W/2 - BALL_SIZE/2,
+    y: H/2 - BALL_SIZE/2,
+    vx: dir * BALL_SPEED_START,
+    vy: (Math.random() - 0.5) * 4,
+    speed: BALL_SPEED_START
+  };
+  ballTrail = [];
+}
+
+function updateStartBtn() {
+  if (gameState === 'ready') startBtn.textContent = '▶ Start Game';
+  else if (gameState === 'playing') startBtn.textContent = '⏸ Playing...';
+  else if (gameState === 'gameover') startBtn.textContent = '🔄 Play Again';
+}
+
+function startGame() {
+  if (gameState === 'ready') gameState = 'playing';
+  else if (gameState === 'gameover') {
+    resetGame();
+    gameState = 'playing';
+  }
+  updateStartBtn();
+}
+
+function updateTouchLayout() {
+  if (mode === 'ai') {
+    touchControls.classList.add('ai-mode');
+    touchControls.classList.remove('pvp-mode');
+  } else {
+    touchControls.classList.remove('ai-mode');
+    touchControls.classList.add('pvp-mode');
+  }
+}
+
+function drawCourt() {
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#0a0a1f');
+  grad.addColorStop(1, '#141432');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.setLineDash([10, 15]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W/2, 0);
+  ctx.lineTo(W/2, H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.arc(W/2, H/2, 60, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.stroke();
+}
+
+function drawPaddles() {
+  ctx.shadowColor = '#00e5ff';
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = '#00e5ff';
+  ctx.fillRect(leftPaddle.x, leftPaddle.y, PADDLE_W, PADDLE_P);
+
+  ctx.shadowColor = '#ff4081';
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = '#ff4081';
+  ctx.fillRect(rightPaddle.x, rightPaddle.y, PADDLE_W, PADDLE_H);
+  ctx.shadowBlur = 0;
+}
+
+function drawBall() {
+  ballTrail.forEach((t, i) => {
+    const alpha = (i / ballTrail.length) * 0.4;
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.beginPath();
+    ctx.arc(t.x + BALL_SIZE/2, t.y + BALL_SIZE/2, BALL_SIZE/2 * (i / ballTrail.length), 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(ball.x + BALL_SIZE/2, ball.y + BALL_SIZE/2, BALL_SIZE/2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+    ctx.globalAlpha = 1;
+  });
+}
+
+function drawScore() {
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 64px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#00e5ff';
+  ctx.shadowBlur = 20;
+  ctx.fillText(scoreLeft, W/2 - 100, 80);
+  ctx.shadowColor = '#ff4081';
+  ctx.fillText(scoreRight, W/2 + 100, 80);
+  ctx.shadowBlur = 0;
+
+  ctx.font = '14px Arial';
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillText(`First to ${WIN_SCORE}`, W/2, 130);
+}
+
+function drawOverlay() {
+  if (gameState === 'ready') {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 52px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 25;
+    ctx.fillText('🏓 PONG', W/2, H/2 - 60);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '18px Arial';
+    ctx.fillStyle = '#81d4fa';
+    ctx.fillText(
+      mode === 'ai' ? 'W/S or Arrow Keys to Move' : 'W/S = Left   •   ↑/↓ = Right',
+      W/2, H/2 + 10
+    );
+
+    ctx.font = 'bold 20px Arial';
+    ctx.fillStyle = '#ffd93d';
+    ctx.fillText('Tap START or Press SPACE', W/2, H/2 + 70);
+  }
+
+  if (gameState === 'gameover') {
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(0, 0, W, H);
+
+    const winner = scoreLeft > scoreRight ? 'LEFT' : 'RIGHT';
+    const color = scoreLeft > scoreRight ? '#00e5ff' : '#ff4081';
+
+    ctx.fillStyle = color;
+    ctx.font = 'bold 54px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 30;
+    ctx.fillText(winner + ' WINS!', W/2, H/2 - 50);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '32px Arial';
+    ctx.fillText(`${scoreLeft} — ${scoreRight}`, W/2, H/2 + 20);
+
+    ctx.font = '18px Arial';
+    ctx.fillStyle = '#81d4fa';
+    ctx.fillText('Tap PLAY AGAIN or Press SPACE', W/2, H/2 + 90);
+  }
+}
+
+function spawnHitParticles(x, y, color) {
+  for (let i = 0; i < 12; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 4 + 1;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: Math.random() * 3 + 2,
+      color,
+      life: 25,
+      maxLife: 25
+    });
+  }
+}
+
+function update() {
+  if (gameState !== 'playing') return;
+  frameCount++;
+
+  if (mode === 'pvp') {
+    if (keys['w'] || keys['W'] || touchState.leftUp) leftPaddle.y -= PADDLE_SPEED;
+    if (keys['s'] || keys['S'] || touchState.leftDown) leftPaddle.y += PADDLE_SPEED;
+  } else {
+    if (keys['ArrowUp'] || keys['w'] || keys['W'] || touchState.leftUp) leftPaddle.y -= PADDLE_SPEED;
+    if (keys['ArrowDown'] || keys['s'] || keys['S'] || touchState.leftDown) leftPaddle.y += PADDLE_SPEED;
+  }
+
+  if (mode === 'pvp') {
+    if (keys['ArrowUp'] || touchState.rightUp) rightPaddle.y -= PADDLE_SPEED;
+    if (keys['ArrowDown'] || touchState.rightDown) rightPaddle.y += PADDLE_SPEED;
+  } else {
+    updateAI();
+  }
+
+  leftPaddle.y = Math.max(0, Math.min(H - PADDLE_P, leftPaddle.y));
+  rightPaddle.y = Math.max(0, Math.min(H - PADDLE_H, rightPaddle.y));
+
+  ballTrail.push({ x: ball.x, y: ball.y });
+  if (ballTrail.length > 12) ballTrail.shift();
+
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  if (ball.y <= 0) {
+    ball.y = 0; ball.vy *= -1;
+    sounds.wall();
+    spawnHitParticles(ball.x + BALL_SIZE/2, ball.y, '#fff');
+  }
+  if (ball.y + BALL_SIZE >= H) {
+    ball.y = H - BALL_SIZE; ball.vy *= -1;
+    sounds.wall();
+    spawnHitParticles(ball.x + BALL_SIZE/2, ball.y + BALL_SIZE, '#fff');
+  }
+
+  if (ball.x <= leftPaddle.x + PADDLE_W &&
+      ball.x + BALL_SIZE >= leftPaddle.x &&
+      ball.y + BALL_SIZE >= leftPaddle.y &&
+      ball.y <= leftPaddle.y + PADDLE_P &&
+      ball.vx < 0) {
+
+    ball.x = leftPaddle.x + PADDLE_W;
+    const hitPos = (ball.y + BALL_SIZE/2 - (leftPaddle.y + PADDLE_P/2)) / (PADDLE_P/2);
+    const angle = hitPos * (Math.PI / 3);
+    ball.speed = Math.min(BALL_SPEED_MAX, ball.speed + 0.5);
+    ball.vx = Math.cos(angle) * ball.speed;
+    ball.vy = Math.sin(angle) * ball.speed;
+    sounds.paddle();
+    spawnHitParticles(ball.x, ball.y + BALL_SIZE/2, '#00e5ff');
+  }
+
+  if (ball.x + BALL_SIZE >= rightPaddle.x &&
+      ball.x <= rightPaddle.x + PADDLE_W &&
+      ball.y + BALL_SIZE >= rightPaddle.y &&
+      ball.y <= rightPaddle.y + PADDLE_H &&
+      ball.vx > 0) {
+
+    ball.x = rightPaddle.x - BALL_SIZE;
+    const hitPos = (ball.y + BALL_SIZE/2 - (rightPaddle.y + PADDLE_H/2)) / (PADDLE_H/2);
+    const angle = Math.PI - hitPos * (Math.PI / 3);
+    ball.speed = Math.min(BALL_SPEED_MAX, ball.speed + 0.5);
+    ball.vx = Math.cos(angle) * ball.speed;
+    ball.vy = Math.sin(angle) * ball.speed;
+    sounds.paddle();
+    spawnHitParticles(ball.x + BALL_SIZE, ball.y + BALL_SIZE/2, '#ff4081');
+  }
+
+  if (ball.x + BALL_SIZE < 0) {
+    scoreRight++;
+    sounds.score();
+    if (scoreRight >= WIN_SCORE) {
+      gameState = 'gameover'; sounds.win(); updateStartBtn(); return;
+    }
+    resetBall(1);
+  }
+  if (ball.x > W) {
+    scoreLeft++;
+    sounds.score();
+    if (scoreLeft >= WIN_SCORE) {
+      gameState = 'gameover'; sounds.win(); updateStartBtn(); return;
+    }
+    resetBall(-1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.95; p.vy *= 0.95;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function updateAI() {
+  const targetY = ball.y + BALL_SIZE/2;
+  const paddleCenter = rightPaddle.y + PADDLE_H/2;
+  const diff = targetY - paddleCenter;
+
+  let aiSpeed, deadZone;
+  if (difficulty === 'easy') { aiSpeed = 3.5; deadZone = 30; }
+  else if (difficulty === 'medium') { aiSpeed = 5.5; deadZone = 15; }
+  else { aiSpeed = 8; deadZone = 5; }
+
+  if (ball.vx > 0 || difficulty === 'hard') {
+    if (Math.abs(diff) > deadZone) rightPaddle.y += Math.sign(diff) * aiSpeed;
+  } else {
+    const centerDiff = H/2 - paddleCenter;
+    if (Math.abs(centerDiff) > 10) rightPaddle.y += Math.sign(centerDiff) * aiSpeed * 0.5;
+  }
+}
+
+function draw() {
+  drawCourt();
+  drawPaddles();
+  drawParticles();
+  drawBall();
+  drawScore();
+  drawOverlay();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ') { e.preventDefault(); startGame(); }
+});
+document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+startBtn.addEventListener('click', () => startGame());
+
+document.querySelectorAll('.touch-btn').forEach(btn => {
+  const paddle = btn.dataset.paddle;
+  const dir = parseInt(btn.dataset.dir);
+
+  const press = (e) => {
+    e.preventDefault();
+    btn.classList.add('pressed');
+    if (paddle === 'left') {
+      if (dir === -1) touchState.leftUp = true;
+      else touchState.leftDown = true;
+    } else {
+      if (dir === -1) touchState.rightUp = true;
+      else touchState.rightDown = true;
+    }
+    if (gameState === 'ready') startGame();
+  };
+
+  const release = (e) => {
+    e.preventDefault();
+    btn.classList.remove('pressed');
+    if (paddle === 'left') {
+      if (dir === -1) touchState.leftUp = false;
+      else touchState.leftDown = false;
+    } else {
+      if (dir === -1) touchState.rightUp = false;
+      else touchState.rightDown = false;
+    }
+  };
+
+  btn.addEventListener('touchstart', press, { passive: false });
+  btn.addEventListener('touchend', release, { passive: false });
+  btn.addEventListener('touchcancel', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup', release);
+  btn.addEventListener('mouseleave', release);
+});
+
+document.querySelectorAll('.ctrl-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.mode) {
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mode = btn.dataset.mode;
+      updateTouchLayout();
+    }
+    if (btn.dataset.diff) {
+      document.querySelectorAll('[data-diff]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      difficulty = btn.dataset.diff;
+    }
+    resetGame();
+  });
+});
+
+updateTouchLayout();
+resetGame();
+loop();
+</script>
+</body>
+</html>

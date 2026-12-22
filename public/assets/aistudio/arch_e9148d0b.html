@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Archery Game</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none;
+    font-family: system-ui, -apple-system, sans-serif; background: #1a1a2e; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Top HUD */
+  #hud {
+    position: fixed; top: 12px; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 8px;
+    pointer-events: none; padding: 0 8px;
+  }
+  .pill {
+    background: rgba(0,0,0,.45); color: #fff;
+    padding: 7px 14px; border-radius: 20px;
+    font-weight: 700; font-size: 14px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 2px 10px rgba(0,0,0,.3);
+    white-space: nowrap;
+  }
+  .pill span { font-variant-numeric: tabular-nums; }
+
+  /* Wind indicator */
+  #windBox {
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(0,0,0,.4);
+    padding: 6px 14px; border-radius: 20px;
+    color: #fff; font-size: 12px; font-weight: 600;
+    pointer-events: none; backdrop-filter: blur(6px);
+  }
+  .wind-label { letter-spacing: .5px; opacity: .85; }
+  .wind-track {
+    position: relative; width: 90px; height: 8px;
+    background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden;
+  }
+  .wind-center {
+    position: absolute; left: 50%; top: 0; bottom: 0;
+    width: 2px; background: rgba(255,255,255,.7);
+    transform: translateX(-50%);
+  }
+  .wind-fill {
+    position: absolute; top: 0; bottom: 0;
+    background: linear-gradient(90deg, #4cc9f0, #f72585);
+    transition: left .25s ease, width .25s ease;
+  }
+  #windVal { font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }
+
+  /* Message */
+  #msg {
+    position: fixed; top: 45%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff; font-size: 28px; font-weight: 800; text-align: center;
+    text-shadow: 0 3px 12px rgba(0,0,0,.8), 0 0 20px rgba(255,200,0,.4);
+    pointer-events: none; opacity: 0; transition: opacity .25s;
+    line-height: 1.3;
+  }
+  #msg.show { opacity: 1; }
+
+  /* Restart button */
+  #restart {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+    padding: 14px 34px; font-size: 16px; font-weight: 800;
+    border: none; border-radius: 30px;
+    background: linear-gradient(135deg, #ffb703, #fb8500);
+    color: #1a1a2e; display: none;
+    box-shadow: 0 6px 20px rgba(251,133,0,.5);
+    cursor: pointer; letter-spacing: .5px;
+  }
+  #restart.show { display: block; }
+  #restart:active { transform: translateX(-50%) scale(.95); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="pill">⏱️ <span id="timer">60</span>s</div>
+  <div class="pill">🎯 <span id="score">0</span></div>
+  <div class="pill">🏆 <span id="high">0</span></div>
+</div>
+
+<div id="windBox">
+  <span class="wind-label">WIND</span>
+  <div class="wind-track">
+    <div class="wind-center"></div>
+    <div class="wind-fill" id="windFill"></div>
+  </div>
+  <span id="windVal">0.0</span>
+</div>
+
+<div id="msg"></div>
+<button id="restart">Play Again</button>
+
+<script>
+/* ==================== SETUP ==================== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const highEl = document.getElementById('high');
+const msgEl = document.getElementById('msg');
+const restartBtn = document.getElementById('restart');
+const windFill = document.getElementById('windFill');
+const windVal = document.getElementById('windVal');
+
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ==================== AUDIO ==================== */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, dur, type = 'sine', vol = 0.2, delay = 0) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime + delay;
+  const osc = audioCtx.createOscillator();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(vol, t + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+function playNoise(dur, vol = 0.2, filterFreq = 1000) {
+  if (!audioCtx) return;
+  const sr = audioCtx.sampleRate;
+  const buf = audioCtx.createBuffer(1, sr * dur, sr);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  }
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = filterFreq;
+  filter.Q.value = 1.5;
+  const gain = audioCtx.createGain();
+  gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(audioCtx.destination);
+  src.start();
+}
+function sfxRelease() { playNoise(0.18, 0.22, 900); }
+function sfxHit(accuracy) {
+  if (accuracy > 0.85) {
+    playTone(880, 0.25, 'sine', 0.18, 0);
+    playTone(1320, 0.25, 'sine', 0.14, 0.05);
+    playTone(1760, 0.35, 'sine', 0.10, 0.10);
+  } else if (accuracy > 0.5) {
+    playTone(660, 0.18, 'sine', 0.18);
+  } else {
+    playTone(440, 0.15, 'triangle', 0.15);
+  }
+}
+function sfxMiss() {
+  playTone(120, 0.18, 'triangle', 0.14);
+}
+
+/* ==================== GAME STATE ==================== */
+const GRAVITY = 0.35;
+const BOW_X = 80;
+const BOW_Y = () => H * 0.55;
+const WIND_MAX = 3;
+const MAX_TIME = 60;
+
+let arrows, particles, score, highScore, timeLeft, gameOver;
+let target, wind, windTarget, windTimer;
+let aiming, aimStart, aimNow;
+let clouds;
+let shootCooldown = 0;
+
+function loadHighScore() {
+  try { return parseInt(localStorage.getItem('archeryHighScore') || '0', 10); }
+  catch (e) { return 0; }
+}
+function saveHighScore(s) {
+  try { localStorage.setItem('archeryHighScore', s); } catch (e) {}
+}
+
+function createClouds() {
+  const arr = [];
+  for (let i = 0; i < 6; i++) {
+    arr.push({
+      x: Math.random() * W,
+      y: H * (0.06 + Math.random() * 0.22),
+      size: 26 + Math.random() * 34,
+      speed: 0.15 + Math.random() * 0.35
+    });
+  }
+  return arr;
+}
+
+function createTarget() {
+  const r = Math.max(38, Math.min(W, H) * 0.085);
+  return {
+    x: W - r - 40,
+    y: H * 0.35 + Math.random() * (H * 0.3),
+    r,
+    speed: 0.7 + Math.random() * 1.1,
+    dir: 1,
+    minY: H * 0.22,
+    maxY: H * 0.62
+  };
+}
+
+function initGame() {
+  arrows = [];
+  particles = [];
+  score = 0;
+  highScore = loadHighScore();
+  timeLeft = MAX_TIME;
+  wind = 0;
+  windTarget = (Math.random() * 2 - 1) * WIND_MAX;
+  windTimer = 3;
+  aiming = false;
+  aimStart = null;
+  aimNow = null;
+  gameOver = false;
+  shootCooldown = 0;
+  target = createTarget();
+  clouds = createClouds();
+  updateHUD();
+  msgEl.classList.remove('show');
+  restartBtn.classList.remove('show');
+}
+
+function updateHUD() {
+  timerEl.textContent = Math.ceil(timeLeft);
+  scoreEl.textContent = score;
+  highEl.textContent = highScore;
+}
+
+function updateWindVisual() {
+  const norm = Math.max(-1, Math.min(1, wind / WIND_MAX));
+  if (norm >= 0) {
+    windFill.style.left = '50%';
+    windFill.style.width = (norm * 50) + '%';
+  } else {
+    windFill.style.left = (50 + norm * 50) + '%';
+    windFill.style.width = (-norm * 50) + '%';
+  }
+  const dir = wind > 0.15 ? '→' : wind < -0.15 ? '←' : '·';
+  windVal.textContent = dir + ' ' + Math.abs(wind).toFixed(1);
+}
+
+/* ==================== INPUT ==================== */
+function getPos(e) {
+  const t = e.touches ? e.touches[0] : e;
+  const rect = canvas.getBoundingClientRect();
+  return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+}
+
+function pointerDown(e) {
+  ensureAudio();
+  if (gameOver || shootCooldown > 0) return;
+  e.preventDefault();
+  aiming = true;
+  aimStart = getPos(e);
+  aimNow = aimStart;
+}
+
+function pointerMove(e) {
+  if (!aiming) return;
+  e.preventDefault();
+  aimNow = getPos(e);
+}
+
+function pointerUp(e) {
+  if (!aiming || gameOver) return;
+  e.preventDefault();
+  aiming = false;
+  if (!aimStart || !aimNow) return;
+
+  const dx = aimStart.x - aimNow.x;
+  const dy = aimStart.y - aimNow.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 25) return;
+
+  const power = Math.min(dist, 220) / 220;
+  const angle = Math.atan2(dy, dx);
+  const speed = 8 + power * 22;
+
+  arrows.push({
+    x: BOW_X + 20,
+    y: BOW_Y(),
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    stuck: false,
+    scored: false
+  });
+
+  sfxRelease();
+  shootCooldown = 0.35;
+}
+
+canvas.addEventListener('touchstart', pointerDown, { passive: false });
+canvas.addEventListener('touchmove', pointerMove, { passive: false });
+canvas.addEventListener('touchend', pointerUp, { passive: false });
+canvas.addEventListener('touchcancel', pointerUp, { passive: false });
+canvas.addEventListener('mousedown', pointerDown);
+canvas.addEventListener('mousemove', pointerMove);
+canvas.addEventListener('mouseup', pointerUp);
+
+/* ==================== UPDATE ==================== */
+function update(dtF, dtS) {
+  // Timer
+  timeLeft -= dtS;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    endGame();
+    return;
+  }
+  if (shootCooldown > 0) shootCooldown -= dtS;
+
+  // Wind drift
+  windTimer -= dtS;
+  if (windTimer <= 0) {
+    windTarget = (Math.random() * 2 - 1) * WIND_MAX;
+    windTimer = 4 + Math.random() * 4;
+  }
+  wind += (windTarget - wind) * Math.min(1, dtS * 2);
+
+  // Clouds
+  for (const c of clouds) {
+    c.x += (c.speed + wind * 0.6) * dtF;
+    if (c.x - c.size > W) c.x = -c.size;
+    if (c.x + c.size < 0) c.x = W + c.size;
+  }
+
+  // Target movement
+  target.y += target.dir * target.speed * dtF;
+  if (target.y > target.maxY) { target.y = target.maxY; target.dir = -1; }
+  if (target.y < target.minY) { target.y = target.minY; target.dir = 1; }
+
+  // Arrows
+  for (const a of arrows) {
+    if (a.stuck || a.scored) continue;
+    a.vy += GRAVITY * dtF;
+    a.vx += wind * 0.03 * dtF;   // wind acceleration
+    a.x += a.vx * dtF;
+    a.y += a.vy * dtF;
+
+    if (a.x > W + 100 || a.y > H + 100 || a.x < -100 || a.y < -100) {
+      a.stuck = true;
+      sfxMiss();
+      continue;
+    }
+
+    const dist = Math.hypot(a.x - target.x, a.y - target.y);
+    if (dist < target.r && !a.scored) {
+      a.stuck = true;
+      a.scored = true;
+      const accuracy = 1 - dist / target.r;
+      const points = Math.round(accuracy * 10) + 1;
+      score += points;
+      updateHUD();
+      spawnParticles(a.x, a.y, accuracy);
+      sfxHit(accuracy);
+      const text = accuracy > 0.85 ? `+${points} 🎯` : `+${points}`;
+      showMessage(text, 900);
+    }
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dtF;
+    p.y += p.vy * dtF;
+    p.vy += 0.15 * dtF;
+    p.life -= dtS;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  updateHUD();
+  updateWindVisual();
+}
+
+function spawnParticles(x, y, accuracy) {
+  let color;
+  if (accuracy > 0.85) color = '#ffd700';
+  else if (accuracy > 0.5) color = '#f72585';
+  else color = '#ffffff';
+  const count = 20 + Math.floor(accuracy * 15);
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2 + Math.random() * 5;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      life: 0.5 + Math.random() * 0.5,
+      maxLife: 1,
+      color,
+      size: 2 + Math.random() * 4
+    });
+  }
+}
+
+function showMessage(text, ms) {
+  msgEl.textContent = text;
+  msgEl.classList.add('show');
+  clearTimeout(showMessage._t);
+  showMessage._t = setTimeout(() => {
+    if (!gameOver) msgEl.classList.remove('show');
+  }, ms);
+}
+
+function endGame() {
+  gameOver = true;
+  aiming = false;
+  const isNewHigh = score > highScore;
+  if (isNewHigh) {
+    highScore = score;
+    saveHighScore(highScore);
+  }
+  updateHUD();
+  let html = `Time's Up!<br>Score: ${score}`;
+  if (isNewHigh) html += `<br>🏆 New High Score!`;
+  else html += `<br>🏆 Best: ${highScore}`;
+  msgEl.innerHTML = html;
+  msgEl.classList.add('show');
+  restartBtn.classList.add('show');
+  // victory chord
+  playTone(660, 0.25, 'sine', 0.15, 0);
+  playTone(880, 0.25, 'sine', 0.15, 0.1);
+  playTone(1320, 0.4, 'sine', 0.12, 0.2);
+}
+
+/* ==================== DRAW ==================== */
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#2b6fb3');
+  g.addColorStop(0.5, '#7ab8e0');
+  g.addColorStop(0.8, '#c9e3f0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sun glow
+  const sx = W * 0.82, sy = H * 0.14;
+  const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 90);
+  sg.addColorStop(0, 'rgba(255,255,220,1)');
+  sg.addColorStop(0.25, 'rgba(255,240,160,0.9)');
+  sg.addColorStop(1, 'rgba(255,220,100,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 90, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawClouds() {
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  for (const c of clouds) {
+    const s = c.size;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, s * 0.55, 0, Math.PI * 2);
+    ctx.arc(c.x + s * 0.5, c.y - s * 0.1, s * 0.45, 0, Math.PI * 2);
+    ctx.arc(c.x - s * 0.5, c.y - s * 0.05, s * 0.45, 0, Math.PI * 2);
+    ctx.arc(c.x + s * 0.15, c.y - s * 0.3, s * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGround() {
+  const gy = H * 0.75;
+  const g = ctx.createLinearGradient(0, gy, 0, H);
+  g.addColorStop(0, '#5a9e3d');
+  g.addColorStop(1, '#2d5a1e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, gy, W, H - gy);
+
+  // Grass tufts (deterministic pattern)
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let i = 0; i < 120; i++) {
+    const gx = ((i * 137.5) % 1000) / 1000 * W;
+    const gy2 = gy + 8 + ((i * 73) % 100) / 100 * (H - gy - 8);
+    ctx.beginPath();
+    ctx.arc(gx, gy2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawTarget() {
+  const { x, y, r } = target;
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x, H * 0.75 + 4, r * 0.9, r * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stand
+  ctx.strokeStyle = '#5c4033';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y + r);
+  ctx.lineTo(x, H * 0.75);
+  ctx.stroke();
+
+  // Rings
+  const rings = [
+    { ratio: 1.0, color: '#ffffff' },
+    { ratio: 0.82, color: '#e63946' },
+    { ratio: 0.64, color: '#ffffff' },
+    { ratio: 0.46, color: '#e63946' },
+    { ratio: 0.28, color: '#ffd700' }
+  ];
+  for (const ring of rings) {
+    ctx.beginPath();
+    ctx.arc(x, y, r * ring.ratio, 0, Math.PI * 2);
+    ctx.fillStyle = ring.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  // Subtle highlight
+  const hg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 2, x, y, r);
+  hg.addColorStop(0, 'rgba(255,255,255,0.25)');
+  hg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function getPull() {
+  if (!aiming || !aimStart || !aimNow) return { pull: 0, angle: 0 };
+  const dx = aimStart.x - aimNow.x;
+  const dy = aimStart.y - aimNow.y;
+  const dist = Math.min(Math.hypot(dx, dy), 220);
+  return {
+    pull: (dist / 220) * 38,
+    angle: Math.atan2(dy, dx)
+  };
+}
+
+function drawBow() {
+  const bx = BOW_X, by = BOW_Y();
+  ctx.save();
+  ctx.translate(bx, by);
+
+  const { pull, angle } = getPull();
+
+  // Bow limb (curved, wood)
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6b3f1d';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(0, -52);
+  ctx.quadraticCurveTo(46, 0, 0, 52);
+  ctx.stroke();
+
+  // Wood highlight
+  ctx.strokeStyle = '#a97142';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(2, -49);
+  ctx.quadraticCurveTo(44, 0, 2, 49);
+  ctx.stroke();
+
+  // String
+  ctx.strokeStyle = '#e8e8e8';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -52);
+  if (pull > 1) {
+    ctx.lineTo(-pull, Math.sin(angle) * 6);
+  } else {
+    ctx.lineTo(-6, 0);
+  }
+  ctx.lineTo(0, 52);
+  ctx.stroke();
+
+  // Nocked arrow (when aiming)
+  if (aiming && pull > 1) {
+    ctx.save();
+    ctx.translate(-pull, 0);
+    ctx.rotate(angle);
+    // shaft
+    ctx.strokeStyle = '#7a4a1e';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(58, 0);
+    ctx.stroke();
+    // head
+    ctx.fillStyle = '#2a2a2a';
+    ctx.beginPath();
+    ctx.moveTo(64, 0);
+    ctx.lineTo(56, -5);
+    ctx.lineTo(56, 5);
+    ctx.closePath();
+    ctx.fill();
+    // fletching
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-7, -5); ctx.lineTo(0, -1);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-7, 5); ctx.lineTo(0, 1);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawArrow(a) {
+  const ang = Math.atan2(a.vy, a.vx);
+  ctx.save();
+  ctx.translate(a.x, a.y);
+  ctx.rotate(ang);
+  // shaft (from tip backward)
+  ctx.strokeStyle = '#7a4a1e';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-30, 0);
+  ctx.lineTo(0, 0);
+  ctx.stroke();
+  // head at tip
+  ctx.fillStyle = '#2a2a2a';
+  ctx.beginPath();
+  ctx.moveTo(6, 0);
+  ctx.lineTo(-2, -5);
+  ctx.lineTo(-2, 5);
+  ctx.closePath();
+  ctx.fill();
+  // fletching at tail
+  ctx.fillStyle = '#e63946';
+  ctx.beginPath();
+  ctx.moveTo(-30, 0); ctx.lineTo(-37, -5); ctx.lineTo(-30, -1);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-30, 0); ctx.lineTo(-37, 5); ctx.lineTo(-30, 1);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (0.5 + alpha * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawAimGuide() {
+  if (!aiming || !aimStart || !aimNow) return;
+  const dx = aimStart.x - aimNow.x;
+  const dy = aimStart.y - aimNow.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 25) return;
+
+  const power = Math.min(dist, 220) / 220;
+  const ang = Math.atan2(dy, dx);
+  const speed = 8 + power * 22;
+
+  let px = BOW_X + 20;
+  let py = BOW_Y();
+  let vx = Math.cos(ang) * speed;
+  let vy = Math.sin(ang) * speed;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let i = 0; i < 45; i++) {
+    vy += GRAVITY;
+    vx += wind * 0.03;
+    px += vx;
+    py += vy;
+    if (i % 3 === 0) {
+      const r = Math.max(1, 3 - i * 0.05);
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (py > H || px > W || px < 0) break;
+  }
+}
+
+function draw() {
+  drawSky();
+  drawClouds();
+  drawGround();
+  drawTarget();
+  drawBow();
+  for (const a of arrows) drawArrow(a);
+  drawParticles();
+  drawAimGuide();
+}
+
+/* ==================== LOOP ==================== */
+let last = performance.now();
+function loop(now) {
+  const delta = now - last;
+  last = now;
+  const dtF = Math.min(delta / 16.67, 3);
+  const dtS = Math.min(delta / 1000, 0.1);
+
+  if (!gameOver) update(dtF, dtS);
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+/* ==================== RESTART ==================== */
+restartBtn.addEventListener('click', () => {
+  ensureAudio();
+  initGame();
+});
+
+/* ==================== START ==================== */
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

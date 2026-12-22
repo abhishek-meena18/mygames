@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="arcade_void">#FF070A18</color>
+    <color name="arcade_surface">#FF0F1020</color>
+    <color name="arcade_purple">#FF7C5CFF</color>
+    <color name="arcade_cyan">#FF22D3EE</color>
+    <color name="arcade_pink">#FFFF4081</color>
+    <color name="arcade_gold">#FFFFD93D</color>
+</resources>

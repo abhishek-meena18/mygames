@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pin Shooter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: radial-gradient(circle at 50% 40%, #0d1526 0%, #05070d 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  canvas {
+    display: block;
+    border-radius: 16px;
+    box-shadow: 0 0 80px rgba(70,140,255,0.20), 0 24px 70px rgba(0,0,0,0.7);
+    cursor: crosshair;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- setup
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  const W = 900, H = 620;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.width  = W * DPR;
+  canvas.height = H * DPR;
+  ctx.scale(DPR, DPR);
+
+  function resize() {
+    const scale = Math.min((window.innerWidth - 24) / W, (window.innerHeight - 24) / H);
+    canvas.style.width  = (W * scale) + 'px';
+    canvas.style.height = (H * scale) + 'px';
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------------------------------------------------------------- constants
+  const GROUND_Y   = 570;
+  const GRAVITY    = 0.28;
+  const SHOT_SPEED = 20;
+  const CANNON     = { x: 110, y: 500 };
+  const BALL_R     = 9;
+  const PIN_H      = 44;
+  const PIN_R      = 13;
+  const MAX_BALLS  = 6;
+
+  const LEDGES = [
+    { x: 440, y: 470, w: 400, h: 14 },
+    { x: 500, y: 350, w: 340, h: 14 },
+    { x: 560, y: 230, w: 280, h: 14 }
+  ];
+
+  // ---------------------------------------------------------------- state
+  let pins = [], balls = [], particles = [], floaters = [];
+  let score = 0, level = 1, ballsLeft = MAX_BALLS;
+  let state = 'playing';
+  let stateTimer = 0;
+  let gameOverTime = 0;
+  let aimAngle = -0.55;
+  let mouse = { x: 420, y: 220 };
+  let cooldown = 0;
+  let shakeT = 0;
+  let pointerDown = false;
+  let firingIntent = false;
+  let shotsFired = 0;
+
+  // ---------------------------------------------------------------- audio
+  let audioCtx = null;
+  function beep(freq, dur, type, vol) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, t);
+      o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.55), t + dur);
+      g.gain.setValueAtTime(vol || 0.05, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------------------------------------------------------- helpers
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y,     x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x,     y + h, r);
+    ctx.arcTo(x,     y + h, x,     y,     r);
+    ctx.arcTo(x,     y,     x + w, y,     r);
+    ctx.closePath();
+  }
+
+  function toGame(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (W / r.width),
+      y: (e.clientY - r.top)  * (H / r.height)
+    };
+  }
+
+  // ---------------------------------------------------------------- level setup
+  function setupLevel() {
+    pins = []; balls = []; particles = []; floaters = [];
+    ballsLeft = MAX_BALLS;
+    cooldown = 0;
+    shakeT = 0;
+
+    const layouts = [
+      // odd levels
+      [
+        { y: 470, xs: [500, 590, 680, 770] },
+        { y: 350, xs: [560, 650, 740] },
+        { y: 230, xs: [630, 730] }
+      ],
+      // even levels
+      [
+        { y: 470, xs: [480, 610, 740] },
+        { y: 350, xs: [540, 640, 740, 820] },
+        { y: 230, xs: [620, 720] }
+      ]
+    ];
+
+    const layout = layouts[(level - 1) % 2];
+    for (const row of layout) {
+      for (const x of row.xs) {
+        pins.push({
+          x, y: row.y - PIN_H / 2,
+          knocked: false,
+          vx: 0, vy: 0, rot: 0, rotVel: 0,
+          timer: 0, fade: 1
+        });
+      }
+    }
+  }
+
+  function restart() {
+    score = 0;
+    level = 1;
+    shotsFired = 0;
+    setupLevel();
+    state = 'playing';
+  }
+
+  // ---------------------------------------------------------------- firing
+  function updateAim() {
+    let a = Math.atan2(mouse.y - CANNON.y, mouse.x - CANNON.x);
+    a = Math.max(-Math.PI / 2 + 0.08, Math.min(0.35, a));
+    aimAngle = a;
+  }
+
+  function fire() {
+    if (state !== 'playing' || ballsLeft <= 0 || cooldown > 0) return;
+
+    const mx = CANNON.x + Math.cos(aimAngle) * 42;
+    const my = CANNON.y + Math.sin(aimAngle) * 42;
+
+    balls.push({
+      x: mx, y: my,
+      vx: Math.cos(aimAngle) * SHOT_SPEED,
+      vy: Math.sin(aimAngle) * SHOT_SPEED,
+      r: BALL_R,
+      life: 300,
+      hits: 0,
+      trail: []
+    });
+
+    ballsLeft--;
+    shotsFired++;
+    cooldown = 10;
+    shakeT = 5;
+
+    // muzzle flash particles
+    for (let i = 0; i < 10; i++) {
+      const a = aimAngle + (Math.random() - 0.5) * 0.9;
+      const s = 2 + Math.random() * 4;
+      particles.push({
+        x: mx, y: my,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: 14 + Math.random() * 10,
+        color: '#9fe3ff',
+        size: 2 + Math.random() * 2
+      });
+    }
+
+    beep(220, 0.09, 'square', 0.05);
+  }
+
+  // ---------------------------------------------------------------- pin knock
+  function knockPin(p, b, nx, ny) {
+    p.knocked = true;
+    p.timer = 0;
+    p.vx = b.vx * 0.55 + nx * 2.5;
+    p.vy = -Math.abs(b.vy) * 0.25 - 2.6 + ny * 1.5;
+    p.rotVel = (0.22 + Math.random() * 0.22) * (b.vx >= 0 ? 1 : -1);
+
+    // bounce the ball off the pin
+    const dot = b.vx * nx + b.vy * ny;
+    if (dot > 0) {
+      b.vx -= 1.7 * dot * nx;
+      b.vy -= 1.7 * dot * ny;
+    }
+    b.vx *= 0.82;
+    b.vy *= 0.82;
+    b.hits++;
+
+    score += 10;
+    floaters.push({
+      x: p.x, y: p.y - 24,
+      text: '+10', life: 52, vy: -1.1, color: '#ffd166'
+    });
+
+    for (let i = 0; i < 9; i++) {
+      particles.push({
+        x: p.x, y: p.y,
+        vx: (Math.random() - 0.5) * 7,
+        vy: (Math.random() - 0.5) * 7 - 2,
+        life: 26 + Math.random() * 22,
+        color: Math.random() < 0.5 ? '#ffd166' : '#ff6b7a',
+        size: 2 + Math.random() * 2.5
+      });
+    }
+
+    shakeT = 9;
+    beep(500 + Math.random() * 300, 0.09, 'triangle', 0.045);
+  }
+
+  // ---------------------------------------------------------------- physics
+  function stepBall(b) {
+    const prevY = b.y;
+
+    b.vy += GRAVITY / 2;
+    b.x  += b.vx / 2;
+    b.y  += b.vy / 2;
+
+    // walls & floor
+    if (b.x - b.r < 0)      { b.x = b.r;     b.vx =  Math.abs(b.vx) * 0.72; }
+    if (b.x + b.r > W)      { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.72; }
+    if (b.y - b.r < 0)      { b.y = b.r;     b.vy =  Math.abs(b.vy) * 0.72; }
+    if (b.y + b.r > GROUND_Y) {
+      b.y  = GROUND_Y - b.r;
+      b.vy = -Math.abs(b.vy) * 0.5;
+      b.vx *= 0.94;
+    }
+
+    // ledges
+    for (const L of LEDGES) {
+      if (b.x + b.r > L.x && b.x - b.r < L.x + L.w &&
+          b.y + b.r > L.y && b.y - b.r < L.y + L.h) {
+        if (prevY + b.r <= L.y + 3) {
+          b.y  = L.y - b.r;
+          b.vy = -Math.abs(b.vy) * 0.5;
+          b.vx *= 0.94;
+        } else if (prevY - b.r >= L.y + L.h - 3) {
+          b.y  = L.y + L.h + b.r;
+          b.vy =  Math.abs(b.vy) * 0.5;
+        } else {
+          if (b.x < L.x + L.w / 2) {
+            b.x  = L.x - b.r;
+            b.vx = -Math.abs(b.vx) * 0.6;
+          } else {
+            b.x  = L.x + L.w + b.r;
+            b.vx =  Math.abs(b.vx) * 0.6;
+          }
+        }
+      }
+    }
+
+    // pins
+    for (const p of pins) {
+      if (p.knocked) continue;
+      const dx = p.x - b.x;
+      const dy = p.y - b.y;
+      const d  = Math.hypot(dx, dy) || 1;
+      if (d < PIN_R + b.r) {
+        knockPin(p, b, dx / d, dy / d);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- update
+  function update() {
+    if (cooldown > 0) cooldown--;
+    if (shakeT > 0) shakeT -= 0.6;
+
+    // level-clear countdown
+    if (state === 'levelclear') {
+      stateTimer--;
+      if (stateTimer <= 0) {
+        level++;
+        setupLevel();
+        state = 'playing';
+      }
+    }
+
+    // balls
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      b.life--;
+      stepBall(b);
+      stepBall(b);
+
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 9) b.trail.shift();
+
+      const resting = b.y + b.r >= GROUND_Y - 1.5 &&
+                      Math.abs(b.vy) < 1.2 && Math.abs(b.vx) < 0.7;
+
+      if (b.life <= 0 || resting) balls.splice(i, 1);
+    }
+
+    // knocked pins
+    for (let i = pins.length - 1; i >= 0; i--) {
+      const p = pins[i];
+      if (!p.knocked) continue;
+
+      p.timer++;
+      p.vy += GRAVITY * 1.3;
+      p.x  += p.vx;
+      p.y  += p.vy;
+      p.rot += p.rotVel;
+      p.vx *= 0.995;
+
+      if (p.timer > 100) {
+        p.fade -= 0.05;
+        if (p.fade <= 0) pins.splice(i, 1);
+      }
+    }
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life--;
+      p.vy += 0.18;
+      p.x  += p.vx;
+      p.y  += p.vy;
+      p.vx *= 0.97;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // floating score text
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.life--;
+      f.y  += f.vy;
+      f.vy *= 0.94;
+      if (f.life <= 0) floaters.splice(i, 1);
+    }
+
+    // win / lose checks
+    if (state === 'playing') {
+      const standing = pins.some(p => !p.knocked);
+
+      if (!standing) {
+        state = 'levelclear';
+        stateTimer = 110;
+        score += 100;
+        beep(880, 0.12, 'sine', 0.07);
+        setTimeout(() => beep(1320, 0.2, 'sine', 0.07), 110);
+      } else if (ballsLeft === 0 && balls.length === 0) {
+        state = 'gameover';
+        gameOverTime = performance.now();
+        beep(150, 0.5, 'sawtooth', 0.07);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0,    '#0a0f1e');
+    g.addColorStop(0.55, '#111c38');
+    g.addColorStop(1,    '#080d18');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // stars
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 137.5) % W;
+      const y = (i * 73.3) % (GROUND_Y - 120);
+      const a = 0.10 + ((i * 37) % 10) / 45;
+      ctx.fillStyle = 'rgba(140,180,255,' + a + ')';
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // ground
+    ctx.fillStyle = '#0b1120';
+    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+    ctx.strokeStyle = 'rgba(90,150,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let x = -100; x < W + 100; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, GROUND_Y);
+      ctx.lineTo(x - 70, H);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(100,170,255,0.35)';
+    ctx.fillRect(0, GROUND_Y, W, 2);
+  }
+
+  function drawLedges() {
+    for (const L of LEDGES) {
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(L.x + 8, L.y + 12, L.w, L.h);
+
+      const g = ctx.createLinearGradient(0, L.y, 0, L.y + L.h);
+      g.addColorStop(0, '#2d4470');
+      g.addColorStop(1, '#14203a');
+      ctx.fillStyle = g;
+      roundRect(L.x, L.y, L.w, L.h, 5);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(120,190,255,0.6)';
+      ctx.fillRect(L.x + 5, L.y, L.w - 10, 2);
+    }
+  }
+
+  function drawPinShape() {
+    ctx.beginPath();
+    ctx.moveTo(0, -22);
+    ctx.quadraticCurveTo(6.5, -22, 6.5, -15);
+    ctx.quadraticCurveTo(6.5, -8, 10.5, 2);
+    ctx.quadraticCurveTo(12.5, 14, 9.5, 22);
+    ctx.lineTo(-9.5, 22);
+    ctx.quadraticCurveTo(-12.5, 14, -10.5, 2);
+    ctx.quadraticCurveTo(-6.5, -8, -6.5, -15);
+    ctx.quadraticCurveTo(-6.5, -22, 0, -22);
+    ctx.closePath();
+
+    const g = ctx.createLinearGradient(-12, 0, 12, 0);
+    g.addColorStop(0,    '#aebbd6');
+    g.addColorStop(0.42, '#ffffff');
+    g.addColorStop(1,    '#93a4c4');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // red stripes clipped to the pin body
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#ff4d5e';
+    ctx.fillRect(-14, -13, 28, 3.5);
+    ctx.fillRect(-14, -7.5, 28, 3.5);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(80,120,190,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  function drawPins() {
+    for (const p of pins) {
+      ctx.save();
+      ctx.globalAlpha = p.fade;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      drawPinShape();
+      ctx.restore();
+    }
+  }
+
+  function drawBalls() {
+    for (const b of balls) {
+      // trail
+      for (let i = 0; i < b.trail.length; i++) {
+        const t = b.trail[i];
+        const f = (i + 1) / b.trail.length;
+        ctx.fillStyle = 'rgba(120,200,255,' + (f * 0.32) + ')';
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, b.r * (0.25 + f * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // glow
+      const gg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * 2.6);
+      gg.addColorStop(0, 'rgba(120,200,255,0.55)');
+      gg.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // body
+      const bg = ctx.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, b.r);
+      bg.addColorStop(0,   '#ffffff');
+      bg.addColorStop(0.5, '#8fd0ff');
+      bg.addColorStop(1,   '#2a7fd4');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawCannon() {
+    const x = CANNON.x, y = CANNON.y;
+
+    // stand
+    ctx.fillStyle = '#152140';
+    ctx.beginPath();
+    ctx.moveTo(x - 28, GROUND_Y);
+    ctx.lineTo(x - 16, y + 14);
+    ctx.lineTo(x + 16, y + 14);
+    ctx.lineTo(x + 28, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90,150,255,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // barrel
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+
+    const g = ctx.createLinearGradient(0, -12, 0, 12);
+    g.addColorStop(0,   '#6f92c9');
+    g.addColorStop(0.5, '#2b3f66');
+    g.addColorStop(1,   '#12203a');
+    ctx.fillStyle = g;
+    roundRect(-16, -11, 56, 22, 9);
+    ctx.fill();
+
+    ctx.fillStyle = '#0a1120';
+    roundRect(32, -8, 9, 16, 4);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(140,200,255,0.35)';
+    ctx.lineWidth = 1.2;
+    roundRect(-16, -11, 56, 22, 9);
+    ctx.stroke();
+    ctx.restore();
+
+    // hub
+    const hg = ctx.createRadialGradient(x - 4, y - 4, 2, x, y, 16);
+    hg.addColorStop(0, '#6f92c9');
+    hg.addColorStop(1, '#1a2b4a');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(x, y, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#8fe0ff';
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawAim() {
+    if (state !== 'playing' || ballsLeft <= 0 || cooldown > 0) return;
+
+    let x  = CANNON.x + Math.cos(aimAngle) * 44;
+    let y  = CANNON.y + Math.sin(aimAngle) * 44;
+    let vx = Math.cos(aimAngle) * SHOT_SPEED;
+    let vy = Math.sin(aimAngle) * SHOT_SPEED;
+
+    for (let i = 0; i < 170; i++) {
+      vy += GRAVITY;
+      x  += vx;
+      y  += vy;
+
+      if (y > GROUND_Y - BALL_R || x > W - BALL_R || x < BALL_R || y < BALL_R) break;
+
+      let blocked = false;
+      for (const L of LEDGES) {
+        if (x > L.x && x < L.x + L.w && y > L.y && y < L.y + L.h) { blocked = true; break; }
+      }
+      if (blocked) break;
+
+      if (i % 4 === 0) {
+        const a = 0.55 * (1 - i / 170);
+        ctx.fillStyle = 'rgba(150,225,255,' + a + ')';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const a = Math.min(1, p.life / 25);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFloaters() {
+    ctx.textAlign = 'center';
+    for (const f of floaters) {
+      ctx.globalAlpha = Math.min(1, f.life / 30);
+      ctx.font = '800 20px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawHUD() {
+    ctx.save();
+
+    // score
+    ctx.textAlign = 'left';
+    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(140,180,255,0.65)';
+    ctx.fillText('SCORE', 34, 38);
+
+    ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#8fe0ff';
+    ctx.shadowColor = 'rgba(80,200,255,0.65)';
+    ctx.shadowBlur = 18;
+    ctx.fillText(String(score), 34, 78);
+    ctx.shadowBlur = 0;
+
+    // level
+    ctx.textAlign = 'right';
+    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(140,180,255,0.65)';
+    ctx.fillText('LEVEL', W - 34, 38);
+
+    ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#8fe0ff';
+    ctx.fillText(String(level), W - 34, 78);
+
+    // ammo dots
+    for (let i = 0; i < MAX_BALLS; i++) {
+      const bx = W - 34 - (MAX_BALLS - 1 - i) * 24;
+      const by = 106;
+      if (i < ballsLeft) {
+        const g = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, 8);
+        g.addColorStop(0,   '#ffffff');
+        g.addColorStop(0.5, '#8fd0ff');
+        g.addColorStop(1,   '#2a7fd4');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(127,208,255,0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // hint
+    if (level === 1 && shotsFired === 0 && state === 'playing') {
+      ctx.textAlign = 'center';
+      ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(160,200,255,0.55)';
+      ctx.fillText('Move to aim  ·  Click / tap to fire', W / 2, H - 26);
+    }
+
+    ctx.restore();
+  }
+
+  function drawOverlay() {
+    if (state === 'levelclear') {
+      ctx.fillStyle = 'rgba(6,10,20,0.55)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = 'center';
+      ctx.font = '800 62px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#8fe0ff';
+      ctx.shadowColor = 'rgba(80,200,255,0.8)';
+      ctx.shadowBlur = 30;
+      ctx.fillText('LEVEL CLEAR!', W / 2, H / 2 - 6);
+      ctx.shadowBlur = 0;
+
+      ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('+100 BONUS', W / 2, H / 2 + 42);
+
+    } else if (state === 'gameover') {
+      ctx.fillStyle = 'rgba(6,10,20,0.78)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = 'center';
+      ctx.font = '800 64px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#ff6b7a';
+      ctx.shadowColor = 'rgba(255,80,110,0.7)';
+      ctx.shadowBlur = 28;
+      ctx.fillText('GAME OVER', W / 2, H / 2 - 46);
+      ctx.shadowBlur = 0;
+
+      ctx.font = '700 32px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#dbe7ff';
+      ctx.fillText('Score: ' + score, W / 2, H / 2 + 16);
+
+      ctx.font = '600 21px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(143,224,255,0.9)';
+      ctx.fillText('Click or tap to play again', W / 2, H / 2 + 78);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    if (shakeT > 0) {
+      ctx.translate((Math.random() - 0.5) * shakeT * 0.7,
+                    (Math.random() - 0.5) * shakeT * 0.7);
+    }
+
+    drawBackground();
+    drawLedges();
+    drawPins();
+    drawBalls();
+    drawCannon();
+    drawAim();
+    drawParticles();
+    drawFloaters();
+    drawHUD();
+
+    ctx.restore();
+
+    drawOverlay();
+  }
+
+  // ---------------------------------------------------------------- input
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+
+    const p = toGame(e);
+    mouse.x = p.x; mouse.y = p.y;
+    updateAim();
+
+    if (state === 'gameover') {
+      if (performance.now() - gameOverTime > 600) {
+        restart();
+      }
+      firingIntent = false;
+      pointerDown = true;
+      return;
+    }
+
+    pointerDown = true;
+    firingIntent = (state === 'playing' && ballsLeft > 0);
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    const p = toGame(e);
+    mouse.x = p.x; mouse.y = p.y;
+    updateAim();
+  });
+
+  canvas.addEventListener('pointerup', function (e) {
+    e.preventDefault();
+
+    if (!pointerDown) return;
+    pointerDown = false;
+
+    if (firingIntent) {
+      const p = toGame(e);
+      mouse.x = p.x; mouse.y = p.y;
+      updateAim();
+      fire();
+    }
+    firingIntent = false;
+  });
+
+  canvas.addEventListener('pointercancel', function () {
+    pointerDown = false;
+    firingIntent = false;
+  });
+
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // keyboard: R to restart
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'r' || e.key === 'R') {
+      if (state === 'gameover') restart();
+    }
+  });
+
+  // ---------------------------------------------------------------- main loop
+  let lastTime = 0;
+  let acc = 0;
+  const STEP = 1000 / 60;
+
+  function loop(t) {
+    if (!lastTime) lastTime = t;
+    let dt = t - lastTime;
+    lastTime = t;
+    if (dt > 120) dt = 120;
+
+    acc += dt;
+    let guard = 0;
+    while (acc >= STEP && guard < 6) {
+      update();
+      acc -= STEP;
+      guard++;
+    }
+    if (guard >= 6) acc = 0;
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------------------------------------------------------------- start
+  setupLevel();
+  updateAim();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

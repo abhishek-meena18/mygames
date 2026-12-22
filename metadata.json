@@ -1,0 +1,6 @@
+{
+  "name": "MyGameHub",
+  "description": "An offline neon arcade hub featuring 18 playable HTML5 games across arcade, action, sports, puzzle, board, and reflex genres.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

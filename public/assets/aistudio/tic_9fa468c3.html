@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tic Tac Toe Pro ❌⭕</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg1: #1a1a2e;
+    --bg2: #16213e;
+    --bg3: #0f3460;
+    --text: #ffffff;
+    --cell-bg: rgba(255,255,255,0.08);
+    --cell-hover: rgba(255,255,255,0.16);
+    --x-color: #00e5ff;
+    --o-color: #ff4081;
+    --win-color: #ffd93d;
+    --board-bg: rgba(255,255,255,0.05);
+    --board-shadow: rgba(0,229,255,0.22);
+    --panel-bg: rgba(7, 9, 20, 0.72);
+  }
+
+  body.light {
+    --bg1: #e0f7fa;
+    --bg2: #b2ebf2;
+    --bg3: #80deea;
+    --text: #0f3460;
+    --cell-bg: rgba(255,255,255,0.72);
+    --cell-hover: rgba(255,255,255,0.96);
+    --x-color: #0277bd;
+    --o-color: #c2185b;
+    --win-color: #f9a825;
+    --board-bg: rgba(255,255,255,0.55);
+    --board-shadow: rgba(2,119,189,0.3);
+    --panel-bg: rgba(255,255,255,0.75);
+  }
+
+  html, body {
+    min-height: 100%;
+    font-family: 'Arial', sans-serif;
+    color: var(--text);
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--bg1), var(--bg2), var(--bg3));
+    padding: 10px;
+    transition: background 0.35s, color 0.35s;
+  }
+
+  h1 {
+    font-size: 1.9rem;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--x-color), var(--o-color));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .top-row, .diff-row, .speed-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+
+  .box-btn {
+    padding: 8px 14px;
+    border: 2px solid var(--x-color);
+    background: transparent;
+    color: var(--x-color);
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: bold;
+    transition: all 0.18s;
+  }
+
+  .box-btn.active {
+    background: var(--x-color);
+    color: var(--bg1);
+    box-shadow: 0 0 14px var(--x-color);
+  }
+
+  .box-btn.warn {
+    border-color: var(--win-color);
+    color: var(--win-color);
+  }
+  .box-btn.warn.active {
+    background: var(--win-color);
+    color: var(--bg1);
+    box-shadow: 0 0 14px var(--win-color);
+  }
+
+  .box-btn.pink {
+    border-color: var(--o-color);
+    color: var(--o-color);
+  }
+
+  .box-btn.green {
+    border-color: #4caf50;
+    color: #66bb6a;
+  }
+  .box-btn.green.active {
+    background: #4caf50;
+    color: #fff;
+    box-shadow: 0 0 14px #4caf50;
+  }
+
+  .box-btn:active { transform: scale(0.95); }
+
+  .diff-row .box-btn, .speed-row .box-btn {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .status {
+    font-size: 1.12rem;
+    margin-bottom: 10px;
+    min-height: 26px;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .status .x { color: var(--x-color); }
+  .status .o { color: var(--o-color); }
+  .status .win {
+    color: var(--win-color);
+    animation: pulse 0.9s infinite;
+    display: inline-block;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 96px);
+    grid-template-rows: repeat(3, 96px);
+    gap: 8px;
+    padding: 12px;
+    background: var(--board-bg);
+    border-radius: 16px;
+    box-shadow: 0 0 35px var(--board-shadow);
+  }
+
+  .cell {
+    background: var(--cell-bg);
+    border: none;
+    border-radius: 12px;
+    font-size: 2.8rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: all 0.18s;
+    color: var(--text);
+  }
+
+  .cell:hover:not(.filled) {
+    background: var(--cell-hover);
+    transform: scale(1.03);
+  }
+
+  .cell.x { color: var(--x-color); text-shadow: 0 0 14px var(--x-color); }
+  .cell.o { color: var(--o-color); text-shadow: 0 0 14px var(--o-color); }
+
+  .cell.win {
+    background: rgba(255,217,61,0.28);
+    animation: winFlash 0.55s ease-in-out infinite alternate;
+  }
+
+  @keyframes winFlash {
+    from { background: rgba(255,217,61,0.18); }
+    to { background: rgba(255,217,61,0.52); }
+  }
+
+  .cell.filled { cursor: default; }
+
+  .mark {
+    animation: pop 0.22s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  }
+
+  @keyframes pop {
+    0% { transform: scale(0); }
+    100% { transform: scale(1); }
+  }
+
+  .controls {
+    margin-top: 12px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .start-btn {
+    padding: 11px 26px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(90deg, var(--x-color), var(--o-color));
+    color: #fff;
+    font-size: 0.96rem;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.45);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .start-btn:active { transform: scale(0.95); }
+
+  .reset-btn {
+    padding: 11px 18px;
+    border: 2px solid var(--x-color);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--x-color);
+    font-size: 0.88rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .scoreboard {
+    margin-top: 12px;
+    display: flex;
+    gap: 12px;
+    font-size: 0.88rem;
+  }
+
+  .score-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: var(--panel-bg);
+    border-radius: 12px;
+    padding: 6px 12px;
+    min-width: 76px;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  .score-item .label { opacity: 0.75; font-size: 0.72rem; }
+  .score-item .value { font-size: 1.3rem; font-weight: bold; }
+  .score-item.x .value { color: var(--x-color); }
+  .score-item.o .value { color: var(--o-color); }
+  .score-item.draw .value { color: var(--win-color); }
+
+  #confettiCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  @media (max-width: 400px) {
+    h1 { font-size: 1.55rem; }
+    .board {
+      grid-template-columns: repeat(3, 82px);
+      grid-template-rows: repeat(3, 82px);
+    }
+    .cell { font-size: 2.3rem; }
+    .box-btn { padding: 6px 10px; font-size: 0.74rem; }
+    .score-item { min-width: 68px; padding: 5px 8px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="confettiCanvas"></canvas>
+
+<h1>❌ Tic Tac Toe Pro ⭕</h1>
+
+<div class="top-row">
+  <button class="box-btn active" data-mode="ai">🤖 vs AI</button>
+  <button class="box-btn" data-mode="pvp">👥 2 Players</button>
+  <button class="box-btn" data-mode="aiai">🎮 AI vs AI</button>
+  <button class="box-btn pink" id="themeBtn">🌙 Dark</button>
+</div>
+
+<div class="diff-row" id="diffRow">
+  <button class="box-btn warn" data-diff="easy">😊 Easy</button>
+  <button class="box-btn warn active" data-diff="medium">😐 Medium</button>
+  <button class="box-btn warn" data-diff="hard">😈 Hard</button>
+</div>
+
+<div class="speed-row" id="speedRow">
+  <button class="box-btn green" data-speed="fast">⚡ Fast</button>
+  <button class="box-btn green active" data-speed="ultra">🚀 Ultra</button>
+  <button class="box-btn green" data-speed="instant">💨 Instant</button>
+</div>
+
+<div class="status" id="status">Press Start</div>
+
+<div class="board" id="board">
+  <button class="cell" data-index="0"></button>
+  <button class="cell" data-index="1"></button>
+  <button class="cell" data-index="2"></button>
+  <button class="cell" data-index="3"></button>
+  <button class="cell" data-index="4"></button>
+  <button class="cell" data-index="5"></button>
+  <button class="cell" data-index="6"></button>
+  <button class="cell" data-index="7"></button>
+  <button class="cell" data-index="8"></button>
+</div>
+
+<div class="controls">
+  <button class="start-btn" id="startBtn">▶ Start Game</button>
+  <button class="reset-btn" id="resetBtn">🔄 New Board</button>
+  <button class="reset-btn" id="soundBtn">🔊 Sound: ON</button>
+</div>
+
+<div class="scoreboard">
+  <div class="score-item x">
+    <span class="label">X Wins</span>
+    <span class="value" id="scoreX">0</span>
+  </div>
+  <div class="score-item draw">
+    <span class="label">Draws</span>
+    <span class="value" id="scoreDraw">0</span>
+  </div>
+  <div class="score-item o">
+    <span class="label">O Wins</span>
+    <span class="value" id="scoreO">0</span>
+  </div>
+</div>
+
+<script>
+const cells = document.querySelectorAll('.cell');
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const soundBtn = document.getElementById('soundBtn');
+const modeBtns = document.querySelectorAll('[data-mode]');
+const diffBtns = document.querySelectorAll('[data-diff]');
+const speedBtns = document.querySelectorAll('[data-speed]');
+const diffRow = document.getElementById('diffRow');
+const speedRow = document.getElementById('speedRow');
+const themeBtn = document.getElementById('themeBtn');
+const scoreXEl = document.getElementById('scoreX');
+const scoreOEl = document.getElementById('scoreO');
+const scoreDrawEl = document.getElementById('scoreDraw');
+const confettiCanvas = document.getElementById('confettiCanvas');
+const cctx = confettiCanvas.getContext('2d');
+
+const WIN_LINES = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+// ============ SPEED SETTINGS ============
+const SPEED_CONFIG = {
+  fast:    { ai: 120, aiai: 200 },
+  ultra:   { ai: 55,  aiai: 110 },
+  instant: { ai: 0,   aiai: 40  }
+};
+let aiSpeed = 'ultra';
+
+let gameBoard = Array(9).fill('');
+let currentPlayer = 'X';
+let gameActive = false;
+let mode = 'ai';
+let difficulty = 'medium';
+let aiThinking = false;
+let aiTimer = null;
+let soundEnabled = true;
+
+let scores = { X: 0, O: 0, draw: 0 };
+let moveCache = new Map();
+
+// ============ SOUND ============
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, duration, type = 'sine', vol = 0.13) {
+  if (!soundEnabled) return;
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  } catch (e) {}
+}
+
+const sounds = {
+  clickX() {
+    playTone(660, 0.11, 'sine', 0.14);
+    setTimeout(() => playTone(880, 0.07, 'sine', 0.09), 55);
+  },
+  clickO() {
+    playTone(440, 0.11, 'triangle', 0.14);
+    setTimeout(() => playTone(330, 0.07, 'triangle', 0.09), 55);
+  },
+  win() {
+    [523, 659, 784, 1047].forEach((f, i) => {
+      setTimeout(() => playTone(f, 0.22, 'sine', 0.16), i * 110);
+    });
+  },
+  draw() {
+    playTone(330, 0.18, 'sawtooth', 0.09);
+    setTimeout(() => playTone(262, 0.32, 'sawtooth', 0.09), 180);
+  },
+  hover() {
+    playTone(520, 0.035, 'sine', 0.035);
+  }
+};
+
+// ============ CONFETTI ============
+let confettiParticles = [];
+let confettiRunning = false;
+
+function resizeConfetti() {
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeConfetti);
+resizeConfetti();
+
+function launchConfetti() {
+  const colors = ['#00e5ff', '#ff4081', '#ffd93d', '#4caf50', '#ff9800', '#9c27b0'];
+  for (let i = 0; i < 140; i++) {
+    confettiParticles.push({
+      x: Math.random() * confettiCanvas.width,
+      y: -20 - Math.random() * 90,
+      vx: (Math.random() - 0.5) * 6,
+      vy: Math.random() * 3 + 2,
+      size: Math.random() * 8 + 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.2,
+      life: 175
+    });
+  }
+  if (!confettiRunning) {
+    confettiRunning = true;
+    animateConfetti();
+  }
+}
+
+function animateConfetti() {
+  cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+  for (let i = confettiParticles.length - 1; i >= 0; i--) {
+    const p = confettiParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.1;
+    p.vx *= 0.99;
+    p.rotation += p.rotSpeed;
+    p.life--;
+
+    cctx.save();
+    cctx.translate(p.x, p.y);
+    cctx.rotate(p.rotation);
+    cctx.fillStyle = p.color;
+    cctx.fillRect(-p.size/2, -p.size/2, p.size, p.size * 0.6);
+    cctx.restore();
+
+    if (p.y > confettiCanvas.height + 30 || p.life <= 0) {
+      confettiParticles.splice(i, 1);
+    }
+  }
+
+  if (confettiParticles.length > 0) {
+    requestAnimationFrame(animateConfetti);
+  } else {
+    confettiRunning = false;
+  }
+}
+
+// ============ GAME LOGIC ============
+function checkWinner(boardArr) {
+  for (const [a, b, c] of WIN_LINES) {
+    if (boardArr[a] && boardArr[a] === boardArr[b] && boardArr[a] === boardArr[c]) {
+      return { winner: boardArr[a], line: [a, b, c] };
+    }
+  }
+  if (boardArr.every(cell => cell !== '')) {
+    return { winner: 'draw', line: null };
+  }
+  return null;
+}
+
+function minimaxFor(boardArr, depth, isMax, aiMark, alpha, beta) {
+  const result = checkWinner(boardArr);
+  if (result) {
+    if (result.winner === aiMark) return 10 - depth;
+    if (result.winner === 'draw') return 0;
+    return depth - 10;
+  }
+  const opponent = aiMark === 'X' ? 'O' : 'X';
+
+  if (isMax) {
+    let best = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (boardArr[i] === '') {
+        boardArr[i] = aiMark;
+        const score = minimaxFor(boardArr, depth + 1, false, aiMark, alpha, beta);
+        boardArr[i] = '';
+        best = Math.max(best, score);
+        alpha = Math.max(alpha, score);
+        if (beta <= alpha) break;
+      }
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (boardArr[i] === '') {
+        boardArr[i] = opponent;
+        const score = minimaxFor(boardArr, depth + 1, true, aiMark, alpha, beta);
+        boardArr[i] = '';
+        best = Math.min(best, score);
+        beta = Math.min(beta, score);
+        if (beta <= alpha) break;
+      }
+    }
+    return best;
+  }
+}
+
+function getBestMoveHard(boardArr, aiMark) {
+  const key = boardArr.join('') + aiMark;
+  if (moveCache.has(key)) return moveCache.get(key);
+
+  let bestScore = -Infinity;
+  let bestMove = -1;
+
+  for (let i = 0; i < 9; i++) {
+    if (boardArr[i] === '') {
+      boardArr[i] = aiMark;
+      const score = minimaxFor(boardArr, 0, false, aiMark, -Infinity, Infinity);
+      boardArr[i] = '';
+      if (score > bestScore) {
+        bestScore = score;
+        bestMove = i;
+      }
+    }
+  }
+  moveCache.set(key, bestMove);
+  return bestMove;
+}
+
+function getRandomMove(boardArr) {
+  const empty = [];
+  for (let i = 0; i < 9; i++) if (boardArr[i] === '') empty.push(i);
+  if (empty.length === 0) return -1;
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+
+function getMediumMove(boardArr, aiMark) {
+  if (Math.random() < 0.55) return getBestMoveHard(boardArr, aiMark);
+  return getRandomMove(boardArr);
+}
+
+function getAIMove(boardArr, aiMark) {
+  if (difficulty === 'easy') return getRandomMove(boardArr);
+  if (difficulty === 'medium') return getMediumMove(boardArr, aiMark);
+  return getBestMoveHard(boardArr, aiMark);
+}
+
+// ============ UI ============
+function updateStatus(text) {
+  statusEl.innerHTML = text;
+}
+
+function renderCell(index) {
+  const cell = cells[index];
+  const mark = gameBoard[index];
+  if (mark) {
+    cell.textContent = '';
+    cell.classList.add('filled', mark.toLowerCase());
+    cell.innerHTML = `<span class="mark">${mark}</span>`;
+  } else {
+    cell.textContent = '';
+    cell.classList.remove('filled', 'x', 'o', 'win');
+    cell.innerHTML = '';
+  }
+}
+
+function renderBoard() {
+  for (let i = 0; i < 9; i++) renderCell(i);
+}
+
+function clearAITimer() {
+  if (aiTimer) {
+    clearTimeout(aiTimer);
+    aiTimer = null;
+  }
+}
+
+function handleMove(index) {
+  if (!gameActive || gameBoard[index] !== '' || aiThinking) return;
+  if (mode === 'ai' && currentPlayer !== 'X') return;
+
+  gameBoard[index] = currentPlayer;
+  renderCell(index);
+
+  if (currentPlayer === 'X') sounds.clickX();
+  else sounds.clickO();
+
+  const result = checkWinner(gameBoard);
+  if (result) {
+    endGame(result);
+    return;
+  }
+
+  currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+
+  const cfg = SPEED_CONFIG[aiSpeed];
+
+  if (mode === 'ai') {
+    if (currentPlayer === 'O') {
+      updateStatus('AI thinking... 🤔');
+      aiThinking = true;
+
+      const doAI = () => {
+        aiTimer = null;
+        if (!gameActive) { aiThinking = false; return; }
+        const move = getAIMove([...gameBoard], 'O');
+        aiThinking = false;
+        if (move !== -1 && gameActive) handleMove(move);
+      };
+
+      if (cfg.ai === 0) {
+        // Instant: microtask so UI paints first
+        Promise.resolve().then(doAI);
+      } else {
+        aiTimer = setTimeout(doAI, cfg.ai);
+      }
+    } else {
+      updateStatus(`Your turn <span class="x">(X)</span>`);
+    }
+  } else if (mode === 'pvp') {
+    const symbol = currentPlayer;
+    updateStatus(`Player <span class="${symbol.toLowerCase()}">${symbol}</span>'s turn`);
+  } else if (mode === 'aiai') {
+    updateStatus(`AI <span class="${currentPlayer.toLowerCase()}">${currentPlayer}</span> thinking...`);
+    aiThinking = true;
+
+    const doAI = () => {
+      aiTimer = null;
+      aiThinking = false;
+      if (!gameActive || mode !== 'aiai') return;
+      const move = getAIMove([...gameBoard], currentPlayer);
+      if (move !== -1 && gameActive) handleMove(move);
+    };
+
+    aiTimer = setTimeout(doAI, cfg.aiai);
+  }
+}
+
+function endGame(result) {
+  gameActive = false;
+  aiThinking = false;
+  clearAITimer();
+
+  if (result.winner === 'draw') {
+    updateStatus(`<span class="win">🤝 It's a Draw!</span>`);
+    scores.draw++;
+    scoreDrawEl.textContent = scores.draw;
+    saveScores();
+    sounds.draw();
+  } else {
+    const w = result.winner;
+    updateStatus(`<span class="win">🎉 ${w} Wins!</span>`);
+    scores[w]++;
+    if (w === 'X') scoreXEl.textContent = scores.X;
+    else scoreOEl.textContent = scores.O;
+    saveScores();
+    sounds.win();
+    launchConfetti();
+    result.line.forEach(i => cells[i].classList.add('win'));
+  }
+
+  startBtn.textContent = '🔄 Play Again';
+}
+
+function resetBoard(autoStart = false) {
+  clearAITimer();
+  gameBoard = Array(9).fill('');
+  currentPlayer = 'X';
+  aiThinking = false;
+  confettiParticles = [];
+  cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  renderBoard();
+
+  if (autoStart) {
+    gameActive = true;
+    startBtn.textContent = '🏁 Playing...';
+    if (mode === 'ai') {
+      updateStatus(`Your turn <span class="x">(X)</span>`);
+    } else if (mode === 'pvp') {
+      updateStatus(`Player <span class="x">X</span>'s turn`);
+    } else if (mode === 'aiai') {
+      updateStatus(`AI vs AI started... 🤖`);
+      const cfg = SPEED_CONFIG[aiSpeed];
+      aiTimer = setTimeout(() => {
+        aiTimer = null;
+        if (gameActive && mode === 'aiai') {
+          const move = getAIMove([...gameBoard], 'X');
+          if (move !== -1) handleMove(move);
+        }
+      }, Math.max(60, cfg.aiai));
+    }
+  } else {
+    gameActive = false;
+    startBtn.textContent = '▶ Start Game';
+    updateStatus('Press Start');
+  }
+}
+
+// ============ STORAGE ============
+function saveScores() {
+  try { localStorage.setItem('ttt_scores_pro', JSON.stringify(scores)); } catch (e) {}
+}
+
+function loadScores() {
+  try {
+    const s = localStorage.getItem('ttt_scores_pro');
+    if (s) {
+      scores = JSON.parse(s);
+      scoreXEl.textContent = scores.X;
+      scoreOEl.textContent = scores.O;
+      scoreDrawEl.textContent = scores.draw;
+    }
+  } catch (e) {}
+}
+
+function saveTheme(isLight) {
+  try { localStorage.setItem('ttt_theme_pro', isLight ? 'light' : 'dark'); } catch (e) {}
+}
+
+function loadTheme() {
+  try {
+    const t = localStorage.getItem('ttt_theme_pro');
+    if (t === 'light') {
+      document.body.classList.add('light');
+      themeBtn.textContent = '☀️ Light';
+    }
+  } catch (e) {}
+}
+
+// ============ EVENTS ============
+cells.forEach(cell => {
+  cell.addEventListener('click', () => {
+    if (!gameActive) return;
+    handleMove(parseInt(cell.dataset.index));
+  });
+  cell.addEventListener('mouseenter', () => {
+    if (gameActive && !cell.classList.contains('filled')) sounds.hover();
+  });
+});
+
+startBtn.addEventListener('click', () => {
+  resetBoard(true);
+});
+
+resetBtn.addEventListener('click', () => {
+  resetBoard(false);
+});
+
+soundBtn.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  soundBtn.textContent = soundEnabled ? '🔊 Sound: ON' : '🔇 Sound: OFF';
+});
+
+modeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    modeBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    diffRow.style.display = (mode === 'pvp') ? 'none' : 'flex';
+    resetBoard(false);
+  });
+});
+
+diffBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    diffBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+  });
+});
+
+speedBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    speedBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    aiSpeed = btn.dataset.speed;
+  });
+});
+
+themeBtn.addEventListener('click', () => {
+  const isLight = document.body.classList.toggle('light');
+  themeBtn.textContent = isLight ? '☀️ Light' : '🌙 Dark';
+  saveTheme(isLight);
+});
+
+// ============ INIT ============
+loadScores();
+loadTheme();
+resetBoard(false);
+</script>
+</body>
+</html>

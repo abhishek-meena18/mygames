@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Connect Four 🔴🟡</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg1: #1a1a2e;
+    --bg2: #0f3460;
+    --text: #ffffff;
+    --x: #00e5ff;
+    --o: #ff4081;
+    --win: #ffd93d;
+    --btn-bg: rgba(0, 229, 255, 0.13);
+    --btn-bg2: rgba(255, 217, 61, 0.15);
+    --board-glow: rgba(0, 229, 255, 0.28);
+  }
+
+  body.light {
+    --bg1: #e0f7fa;
+    --bg2: #80deea;
+    --text: #0f3460;
+    --x: #0277bd;
+    --o: #c2185b;
+    --win: #f9a825;
+    --btn-bg: rgba(2, 119, 189, 0.12);
+    --btn-bg2: rgba(249, 168, 37, 0.2);
+    --board-glow: rgba(2, 119, 189, 0.3);
+  }
+
+  html, body {
+    height: 100%;
+    font-family: 'Arial', sans-serif;
+    color: var(--text);
+    user-select: none;
+    touch-action: none;
+    overflow: hidden;
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    transition: background 0.3s, color 0.3s;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px 10px;
+  }
+
+  #confettiCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  .game-wrapper {
+    position: relative;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  canvas#game {
+    width: 100%;
+    max-width: min(100%, calc(56vh * 560 / 600));
+    aspect-ratio: 560 / 600;
+    height: auto;
+    border-radius: 14px;
+    box-shadow: 0 0 38px var(--board-glow);
+    display: block;
+    touch-action: none;
+    background: #0d1830;
+  }
+
+  .bottom-panel {
+    width: 100%;
+    max-width: 760px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+  }
+
+  .row-wrap {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .box-btn {
+    padding: 7px 13px;
+    border: 2px solid var(--x);
+    background: transparent;
+    color: var(--x);
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: bold;
+    transition: all 0.15s;
+  }
+
+  .box-btn.active {
+    background: var(--x);
+    color: #071021;
+    box-shadow: 0 0 14px var(--x);
+  }
+
+  .box-btn.warn {
+    border-color: var(--win);
+    color: var(--win);
+  }
+  .box-btn.warn.active {
+    background: var(--win);
+    color: #071021;
+    box-shadow: 0 0 14px var(--win);
+  }
+
+  .box-btn.pink {
+    border-color: var(--o);
+    color: var(--o);
+  }
+
+  .box-btn:active { transform: scale(0.95); }
+
+  .start-btn {
+    padding: 9px 24px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(90deg, var(--x), var(--o));
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.45);
+    transition: transform 0.15s;
+  }
+  .start-btn:active { transform: scale(0.95); }
+
+  /* Boxy Horizontal Touch Controls (no circles) */
+  .touch-controls {
+    display: flex;
+    width: 100%;
+    max-width: 600px;
+    gap: 10px;
+    justify-content: space-between;
+    margin-top: 2px;
+  }
+
+  .touch-btn {
+    flex: 1;
+    height: 58px;
+    border-radius: 14px;
+    border: 2px solid var(--x);
+    background: var(--btn-bg);
+    color: var(--x);
+    font-size: 0.9rem;
+    font-weight: bold;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 1px;
+    cursor: pointer;
+    touch-action: none;
+    transition: background 0.1s, transform 0.1s;
+  }
+
+  .touch-btn .arrow { font-size: 1.3rem; line-height: 1; }
+  .touch-btn .lbl { font-size: 0.62rem; opacity: 0.88; letter-spacing: 0.6px; }
+
+  .touch-btn.drop-btn {
+    border-color: var(--win);
+    background: var(--btn-bg2);
+    color: var(--win);
+    flex: 1.25;
+  }
+
+  .touch-btn.pressed, .touch-btn:active {
+    background: rgba(0, 229, 255, 0.42);
+    color: #fff;
+    transform: scale(0.96);
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.65);
+  }
+
+  .touch-btn.drop-btn.pressed, .touch-btn.drop-btn:active {
+    background: rgba(255, 217, 61, 0.48);
+    color: #071021;
+    box-shadow: 0 0 18px rgba(255, 217, 61, 0.75);
+  }
+
+  @media (max-height: 700px) {
+    canvas#game { max-width: min(100%, calc(50vh * 560 / 600)); }
+    .touch-btn { height: 50px; }
+    .box-btn { padding: 5px 10px; font-size: 0.72rem; }
+    .start-btn { padding: 7px 18px; font-size: 0.82rem; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="confettiCanvas"></canvas>
+
+<div class="game-wrapper">
+  <canvas id="game" width="560" height="600"></canvas>
+</div>
+
+<div class="bottom-panel">
+  <div class="row-wrap">
+    <button class="box-btn active" data-mode="ai">🤖 vs AI</button>
+    <button class="box-btn" data-mode="pvp">👥 2 Players</button>
+    <button class="box-btn pink" id="themeBtn">🌙 Dark</button>
+  </div>
+
+  <div class="row-wrap" id="diffRow">
+    <button class="box-btn warn" data-diff="easy">😊 Easy</button>
+    <button class="box-btn warn active" data-diff="medium">😐 Medium</button>
+    <button class="box-btn warn" data-diff="hard">😈 Hard</button>
+  </div>
+
+  <div class="row-wrap">
+    <button class="start-btn" id="startBtn">▶ Start Game</button>
+    <button class="box-btn" id="resetBtn">🔄 New Board</button>
+    <button class="box-btn" id="soundBtn">🔊 Sound: ON</button>
+  </div>
+
+  <div class="touch-controls">
+    <button class="touch-btn" id="btnLeft"><span class="arrow">◀</span><span class="lbl">COL</span></button>
+    <button class="touch-btn drop-btn" id="btnDrop"><span class="arrow">⬇</span><span class="lbl">DROP</span></button>
+    <button class="touch-btn" id="btnRight"><span class="arrow">▶</span><span class="lbl">COL</span></button>
+  </div>
+</div>
+
+<script>
+// ============ ROUNDRECT POLYFILL ============
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    if (typeof r === 'number') r = [r, r, r, r];
+    else if (r.length === 1) r = [r[0], r[0], r[0], r[0]];
+    else if (r.length === 2) r = [r[0], r[1], r[0], r[1]];
+    else if (r.length === 3) r = [r[0], r[1], r[2], r[1]];
+    this.moveTo(x + r[0], y);
+    this.arcTo(x + w, y, x + w, y + h, r[1]);
+    this.arcTo(x + w, y + h, x, y + h, r[2]);
+    this.arcTo(x, y + h, x, y, r[3]);
+    this.arcTo(x, y, x + w, y, r[0]);
+    this.closePath();
+    return this;
+  };
+}
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const soundBtn = document.getElementById('soundBtn');
+const themeBtn = document.getElementById('themeBtn');
+const diffRow = document.getElementById('diffRow');
+const modeBtns = document.querySelectorAll('[data-mode]');
+const diffBtns = document.querySelectorAll('[data-diff]');
+const btnLeft = document.getElementById('btnLeft');
+const btnDrop = document.getElementById('btnDrop');
+const btnRight = document.getElementById('btnRight');
+
+// ============ GEOMETRY ============
+const W = canvas.width;      // 560
+const H = canvas.height;     // 600
+const COLS = 7;
+const ROWS = 6;
+const CELL = 76;
+const BOARD_W = COLS * CELL; // 532
+const BOARD_H = ROWS * CELL; // 456
+const BOARD_X = (W - BOARD_W) / 2; // 14
+const BOARD_Y = 92;
+const DISC_R = CELL * 0.36;
+const HOLE_R = CELL * 0.40;
+const GRAV = 2800;
+const BOUNCE_TIME = 0.14;
+
+// ============ PALETTES ============
+const PALETTES = {
+  dark: {
+    bg1: '#1a1a2e', bg2: '#0f3460',
+    boardBg: '#14213d',
+    boardBorder: 'rgba(0, 229, 255, 0.35)',
+    boardGlow: 'rgba(0, 229, 255, 0.28)',
+    hole: '#070d1c',
+    holeRim: 'rgba(255,255,255,0.06)',
+    p1: '#ff3b5c', p1Light: '#ff8a9e', p1Dark: '#a3122c',
+    p2: '#ffd93d', p2Light: '#fff59d', p2Dark: '#c99a00',
+    text: '#ffffff',
+    subText: '#81d4fa',
+    pillBg: 'rgba(7, 10, 24, 0.78)',
+    win: '#ffd93d'
+  },
+  light: {
+    bg1: '#e0f7fa', bg2: '#80deea',
+    boardBg: '#ffffff',
+    boardBorder: 'rgba(2, 119, 189, 0.45)',
+    boardGlow: 'rgba(2, 119, 189, 0.3)',
+    hole: '#b2ebf2',
+    holeRim: 'rgba(255,255,255,0.7)',
+    p1: '#d81b60', p1Light: '#ff80ab', p1Dark: '#880e4f',
+    p2: '#f9a825', p2Light: '#ffd54f', p2Dark: '#bf360c',
+    text: '#0f3460',
+    subText: '#0277bd',
+    pillBg: 'rgba(255, 255, 255, 0.82)',
+    win: '#f57f17'
+  }
+};
+
+function getPalette() {
+  return document.body.classList.contains('light') ? PALETTES.light : PALETTES.dark;
+}
+
+// ============ STATE ============
+let board;
+let currentPlayer = 1;   // 1 = Red (P1 / Human), 2 = Yellow (P2 / AI)
+let gameState = 'ready'; // ready | playing | over
+let resultState = null;  // 'win1' | 'win2' | 'draw'
+let mode = 'ai';
+let difficulty = 'medium';
+let soundEnabled = true;
+let aiThinking = false;
+let busy = false;
+let aiTimer = null;
+
+let falling = null;
+let winInfo = null;
+let particles = [];
+let selectorCol = 3;
+let hoverCol = null;
+let shake = 0;
+let time = 0;
+
+let scores = { p1: 0, p2: 0, draw: 0 };
+
+// ============ SOUND ============
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, dur = 0.08, type = 'sine', vol = 0.1, slideTo = null) {
+  if (!soundEnabled) return;
+  try {
+    const c = getAudioCtx();
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, c.currentTime);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + dur);
+    gain.gain.setValueAtTime(vol, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + dur);
+  } catch (e) {}
+}
+
+const sounds = {
+  drop() { playTone(540, 0.07, 'sine', 0.09, 300); },
+  land() {
+    playTone(175, 0.09, 'square', 0.12, 115);
+    setTimeout(() => playTone(430, 0.05, 'triangle', 0.07), 12);
+  },
+  invalid() { playTone(140, 0.12, 'sawtooth', 0.1); },
+  select() { playTone(620, 0.035, 'sine', 0.045); },
+  win() {
+    [523, 659, 784, 1047].forEach((f, i) =>
+      setTimeout(() => playTone(f, 0.22, 'sine', 0.15), i * 110)
+    );
+  },
+  draw() {
+    playTone(330, 0.18, 'sawtooth', 0.09);
+    setTimeout(() => playTone(262, 0.32, 'sawtooth', 0.09), 170);
+  },
+  go() { playTone(880, 0.16, 'square', 0.1); }
+};
+
+// ============ STORAGE ============
+function saveScores() {
+  try { localStorage.setItem('c4_scores', JSON.stringify(scores)); } catch (e) {}
+}
+function loadScores() {
+  try {
+    const s = localStorage.getItem('c4_scores');
+    if (s) scores = Object.assign({ p1: 0, p2: 0, draw: 0 }, JSON.parse(s));
+  } catch (e) {}
+}
+function saveTheme(isLight) {
+  try { localStorage.setItem('c4_theme', isLight ? 'light' : 'dark'); } catch (e) {}
+}
+function loadTheme() {
+  try {
+    if (localStorage.getItem('c4_theme') === 'light') {
+      document.body.classList.add('light');
+      themeBtn.textContent = '☀️ Light';
+    }
+  } catch (e) {}
+}
+
+// ============ CONFETTI ============
+const confCanvas = document.getElementById('confettiCanvas');
+const cctx = confCanvas.getContext('2d');
+let confParticles = [];
+let confRunning = false;
+
+function resizeConfetti() {
+  confCanvas.width = window.innerWidth;
+  confCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeConfetti);
+resizeConfetti();
+
+function confettiClear() {
+  confParticles = [];
+  cctx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+}
+
+function launchConfetti() {
+  const colors = ['#ff3b5c', '#ffd93d', '#00e5ff', '#4caf50', '#ff9800', '#9c27b0'];
+  for (let i = 0; i < 140; i++) {
+    confParticles.push({
+      x: Math.random() * confCanvas.width,
+      y: -20 - Math.random() * 120,
+      vx: (Math.random() - 0.5) * 5,
+      vy: Math.random() * 2.5 + 1.6,
+      size: Math.random() * 8 + 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.22,
+      life: 210
+    });
+  }
+  if (!confRunning) {
+    confRunning = true;
+    requestAnimationFrame(animateConfetti);
+  }
+}
+
+function animateConfetti() {
+  cctx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+  for (let i = confParticles.length - 1; i >= 0; i--) {
+    const p = confParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.085;
+    p.vx *= 0.995;
+    p.rot += p.rotSpeed;
+    p.life--;
+
+    cctx.save();
+    cctx.translate(p.x, p.y);
+    cctx.rotate(p.rot);
+    cctx.fillStyle = p.color;
+    cctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+    cctx.restore();
+
+    if (p.y > confCanvas.height + 40 || p.life <= 0) confParticles.splice(i, 1);
+  }
+  if (confParticles.length > 0) requestAnimationFrame(animateConfetti);
+  else confRunning = false;
+}
+
+// ============ BOARD LOGIC ============
+function dropRow(b, c) {
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (b[r][c] === 0) return r;
+  }
+  return -1;
+}
+
+function validMoves(b) {
+  const moves = [];
+  for (let c = 0; c < COLS; c++) if (b[0][c] === 0) moves.push(c);
+  return moves;
+}
+
+function isBoardFull(b) {
+  for (let c = 0; c < COLS; c++) if (b[0][c] === 0) return false;
+  return true;
+}
+
+function isWinAt(b, r, c) {
+  const v = b[r][c];
+  if (!v) return false;
+  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (const [dr, dc] of dirs) {
+    let count = 1;
+    for (const s of [1, -1]) {
+      let rr = r + dr * s, cc = c + dc * s;
+      while (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && b[rr][cc] === v) {
+        count++;
+        rr += dr * s;
+        cc += dc * s;
+      }
+    }
+    if (count >= 4) return true;
+  }
+  return false;
+}
+
+function findWinAt(b, r, c) {
+  const v = b[r][c];
+  if (!v) return null;
+  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (const [dr, dc] of dirs) {
+    const cells = [[r, c]];
+    for (const s of [1, -1]) {
+      let rr = r + dr * s, cc = c + dc * s;
+      while (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && b[rr][cc] === v) {
+        cells.push([rr, cc]);
+        rr += dr * s;
+        cc += dc * s;
+      }
+    }
+    if (cells.length >= 4) return { player: v, cells };
+  }
+  return null;
+}
+
+// ============ AI (Minimax + Alpha-Beta + Move Ordering) ============
+const WINDOWS = [];
+(function buildWindows() {
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c <= COLS - 4; c++)
+      WINDOWS.push([r, c, r, c + 1, r, c + 2, r, c + 3]);
+  for (let c = 0; c < COLS; c++)
+    for (let r = 0; r <= ROWS - 4; r++)
+      WINDOWS.push([r, c, r + 1, c, r + 2, c, r + 3, c]);
+  for (let r = 0; r <= ROWS - 4; r++)
+    for (let c = 0; c <= COLS - 4; c++)
+      WINDOWS.push([r, c, r + 1, c + 1, r + 2, c + 2, r + 3, c + 3]);
+  for (let r = 0; r <= ROWS - 4; r++)
+    for (let c = 3; c < COLS; c++)
+      WINDOWS.push([r, c, r + 1, c - 1, r + 2, c - 2, r + 3, c - 3]);
+})();
+
+const CENTER_ORDER = [3, 2, 4, 1, 5, 0, 6];
+function orderMoves(moves) {
+  return moves.slice().sort((a, b) => CENTER_ORDER.indexOf(a) - CENTER_ORDER.indexOf(b));
+}
+
+function evaluate(b, ai) {
+  const human = ai === 1 ? 2 : 1;
+  let score = 0;
+
+  // center column preference
+  for (let r = 0; r < ROWS; r++) {
+    if (b[r][3] === ai) score += 6;
+    else if (b[r][3] === human) score -= 5;
+  }
+
+  for (const w of WINDOWS) {
+    let a = 0, h = 0;
+    for (let i = 0; i < 8; i += 2) {
+      const v = b[w[i]][w[i + 1]];
+      if (v === ai) a++;
+      else if (v === human) h++;
+    }
+    if (a > 0 && h === 0) {
+      if (a === 3) score += 100;
+      else if (a === 2) score += 10;
+      else score += 1;
+    } else if (h > 0 && a === 0) {
+      if (h === 3) score -= 120;
+      else if (h === 2) score -= 12;
+      else score -= 1;
+    }
+  }
+  return score;
+}
+
+function minimax(b, depth, alpha, beta, maximizing, ai) {
+  const moves = validMoves(b);
+  if (moves.length === 0) return 0;
+  if (depth === 0) return evaluate(b, ai);
+
+  const human = ai === 1 ? 2 : 1;
+  const order = orderMoves(moves);
+
+  if (maximizing) {
+    let best = -Infinity;
+    for (const c of order) {
+      const r = dropRow(b, c);
+      b[r][c] = ai;
+      let val;
+      if (isWinAt(b, r, c)) val = 1000000 + depth;
+      else val = minimax(b, depth - 1, alpha, beta, false, ai);
+      b[r][c] = 0;
+
+      if (val > best) best = val;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const c of order) {
+      const r = dropRow(b, c);
+      b[r][c] = human;
+      let val;
+      if (isWinAt(b, r, c)) val = -1000000 - depth;
+      else val = minimax(b, depth - 1, alpha, beta, true, ai);
+      b[r][c] = 0;
+
+      if (val < best) best = val;
+      if (best < beta) beta = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+}
+
+function chooseAIMove(b, ai) {
+  const moves = validMoves(b);
+  if (moves.length === 0) return -1;
+
+  // 1) Immediate win
+  for (const c of moves) {
+    const r = dropRow(b, c);
+    b[r][c] = ai;
+    const win = isWinAt(b, r, c);
+    b[r][c] = 0;
+    if (win) return c;
+  }
+
+  // 2) Block immediate loss
+  const human = ai === 1 ? 2 : 1;
+  for (const c of moves) {
+    const r = dropRow(b, c);
+    b[r][c] = human;
+    const win = isWinAt(b, r, c);
+    b[r][c] = 0;
+    if (win) return c;
+  }
+
+  // 3) Easy: mostly random, sometimes 1-ply smart
+  if (difficulty === 'easy') {
+    if (Math.random() < 0.6) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+    let bestVal = -Infinity, bestC = moves[0];
+    for (const c of orderMoves(moves)) {
+      const r = dropRow(b, c);
+      b[r][c] = ai;
+      const v = evaluate(b, ai);
+      b[r][c] = 0;
+      if (v > bestVal) { bestVal = v; bestC = c; }
+    }
+    return bestC;
+  }
+
+  // 4) Medium / Hard: minimax
+  const depth = difficulty === 'medium' ? 3 : 5;
+  let bestVal = -Infinity;
+  let bestMoves = [];
+
+  for (const c of orderMoves(moves)) {
+    const r = dropRow(b, c);
+    b[r][c] = ai;
+    const val = minimax(b, depth - 1, -Infinity, Infinity, false, ai);
+    b[r][c] = 0;
+
+    if (val > bestVal) {
+      bestVal = val;
+      bestMoves = [c];
+    } else if (val === bestVal) {
+      bestMoves.push(c);
+    }
+  }
+
+  if (difficulty === 'medium' && bestMoves.length > 1 && Math.random() < 0.35) {
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+  return bestMoves[0];
+}
+
+// ============ INIT / RESET ============
+function resetBoard(autoStart) {
+  clearTimeout(aiTimer);
+  aiTimer = null;
+
+  board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+  currentPlayer = 1;
+  aiThinking = false;
+  busy = false;
+  falling = null;
+  winInfo = null;
+  resultState = null;
+  particles = [];
+  selectorCol = 3;
+  hoverCol = null;
+  shake = 0;
+  confettiClear();
+
+  if (autoStart) {
+    gameState = 'playing';
+    startBtn.textContent = '🏁 Playing...';
+    sounds.go();
+  } else {
+    gameState = 'ready';
+    startBtn.textContent = '▶ Start Game';
+  }
+}
+
+function startGame() {
+  resetBoard(true);
+}
+
+// ============ PARTICLES ============
+function spawnBurst(x, y, color, count = 8, speedMax = 3.2) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = (Math.random() * speedMax + 0.6) * 60;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp - 60,
+      r: 1.6 + Math.random() * 3.2,
+      color,
+      life: 0.35 + Math.random() * 0.4
+    });
+  }
+}
+
+// ============ DROP FLOW ============
+function startDrop(col) {
+  if (gameState !== 'playing' || busy || falling) return false;
+
+  const r = dropRow(board, col);
+  if (r === -1) {
+    sounds.invalid();
+    shake = 5;
+    return false;
+  }
+
+  busy = true;
+  selectorCol = col;
+
+  falling = {
+    c: col,
+    r,
+    player: currentPlayer,
+    x: BOARD_X + col * CELL + CELL / 2,
+    y: BOARD_Y - CELL * 0.7,
+    vy: 0,
+    phase: 'fall',
+    t: 0
+  };
+
+  sounds.drop();
+  return true;
+}
+
+function handleDrop(col) {
+  if (gameState !== 'playing' || busy || falling || aiThinking) return;
+  if (mode === 'ai' && currentPlayer !== 1) return;
+  if (col < 0 || col >= COLS) return;
+  startDrop(col);
+}
+
+function finalizeLanding() {
+  const { c, r, player } = falling;
+  board[r][c] = player;
+  falling = null;
+
+  const pal = getPalette();
+  const win = findWinAt(board, r, c);
+
+  if (win) {
+    winInfo = win;
+    winInfo.t = 0;
+    gameState = 'over';
+    resultState = win.player === 1 ? 'win1' : 'win2';
+    busy = false;
+    aiThinking = false;
+
+    if (win.player === 1) scores.p1++;
+    else scores.p2++;
+    saveScores();
+
+    sounds.win();
+    launchConfetti();
+
+    const cellColor = win.player === 1 ? pal.p1 : pal.p2;
+    win.cells.forEach(([rr, cc]) => {
+      spawnBurst(BOARD_X + cc * CELL + CELL / 2, BOARD_Y + rr * CELL + CELL / 2, cellColor, 10, 3.4);
+    });
+
+    startBtn.textContent = '🔄 Play Again';
+    return;
+  }
+
+  if (isBoardFull(board)) {
+    gameState = 'over';
+    resultState = 'draw';
+    busy = false;
+    scores.draw++;
+    saveScores();
+    sounds.draw();
+    startBtn.textContent = '🔄 Play Again';
+    return;
+  }
+
+  currentPlayer = currentPlayer === 1 ? 2 : 1;
+  busy = false;
+
+  if (mode === 'ai' && currentPlayer === 2) {
+    aiThinking = true;
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      aiThinking = false;
+      if (gameState !== 'playing') return;
+      const col = chooseAIMove(board, 2);
+      if (col >= 0) startDrop(col);
+    }, 130);
+  }
+}
+
+// ============ UPDATE ============
+function update(dt) {
+  time += dt;
+  if (shake > 0) shake = Math.max(0, shake - 45 * dt);
+
+  // particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vy += 900 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (!falling) return;
+
+  const targetY = BOARD_Y + falling.r * CELL + CELL / 2;
+
+  if (falling.phase === 'fall') {
+    falling.vy += GRAV * dt;
+    falling.y += falling.vy * dt;
+
+    if (falling.y >= targetY) {
+      falling.y = targetY;
+      falling.vy = 0;
+      falling.phase = 'bounce';
+      falling.t = 0;
+
+      sounds.land();
+      shake = Math.max(shake, 3.2);
+
+      const pal = getPalette();
+      const col = falling.player === 1 ? pal.p1Light : pal.p2Light;
+      for (let i = 0; i < 7; i++) {
+        const a = Math.random() * Math.PI;
+        particles.push({
+          x: falling.x + (Math.random() - 0.5) * 26,
+          y: targetY + DISC_R * 0.78,
+          vx: Math.cos(a) * (50 + Math.random() * 90) * (Math.random() < 0.5 ? -1 : 1),
+          vy: -Math.random() * 70,
+          r: 1.4 + Math.random() * 2.2,
+          color: col,
+          life: 0.28 + Math.random() * 0.22
+        });
+      }
+    }
+  } else if (falling.phase === 'bounce') {
+    falling.t += dt;
+    if (falling.t >= BOUNCE_TIME) finalizeLanding();
+  }
+}
+
+// ============ DRAWING ============
+function drawDisc(x, y, player, sx = 1, sy = 1, glowBoost = 0) {
+  const pal = getPalette();
+  const col = player === 1 ? pal.p1 : pal.p2;
+  const light = player === 1 ? pal.p1Light : pal.p2Light;
+  const dark = player === 1 ? pal.p1Dark : pal.p2Dark;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+
+  ctx.shadowColor = col;
+  ctx.shadowBlur = 13 + glowBoost * 22;
+
+  const g = ctx.createRadialGradient(-DISC_R * 0.35, -DISC_R * 0.4, DISC_R * 0.1, 0, 0, DISC_R * 1.05);
+  g.addColorStop(0, light);
+  g.addColorStop(0.55, col);
+  g.addColorStop(1, dark);
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, DISC_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // inner ring
+  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, DISC_R * 0.7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // specular
+  ctx.fillStyle = 'rgba(255,255,255,0.38)';
+  ctx.beginPath();
+  ctx.ellipse(-DISC_R * 0.32, -DISC_R * 0.38, DISC_R * 0.28, DISC_R * 0.16, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawPill(x, y, w, h, accent, label, value, pal) {
+  ctx.save();
+  ctx.fillStyle = pal.pillBg;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 9.5px Arial';
+  ctx.fillText(label, x + 12, y + 16);
+
+  ctx.fillStyle = pal.text;
+  ctx.font = 'bold 24px Arial';
+  ctx.fillText(String(value), x + 12, y + 37);
+  ctx.restore();
+}
+
+function getStatus() {
+  const pal = getPalette();
+
+  if (gameState === 'ready') return { text: 'Press Start', color: pal.subText };
+
+  if (gameState === 'over') {
+    if (resultState === 'draw') return { text: "🤝 It's a Draw!", color: pal.win };
+    const isP1 = resultState === 'win1';
+    return {
+      text: isP1 ? '🎉 RED WINS!' : '🎉 YELLOW WINS!',
+      color: isP1 ? pal.p1 : pal.p2
+    };
+  }
+
+  if (aiThinking) return { text: 'AI thinking... 🤔', color: pal.subText };
+
+  if (currentPlayer === 1) {
+    return { text: mode === 'ai' ? 'Your turn (Red)' : "Red's turn", color: pal.p1 };
+  }
+  return { text: mode === 'ai' ? "AI's turn (Yellow)" : "Yellow's turn", color: pal.p2 };
+}
+
+function draw() {
+  const pal = getPalette();
+
+  ctx.save();
+  if (shake > 0) {
+    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  }
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, pal.bg1);
+  bg.addColorStop(1, pal.bg2);
+  ctx.fillStyle = bg;
+  ctx.fillRect(-30, -30, W + 60, H + 60);
+
+  // HUD pills
+  const l1 = mode === 'ai' ? 'YOU (RED) WINS' : 'RED WINS';
+  const l2 = mode === 'ai' ? 'CPU (YELLOW) WINS' : 'YELLOW WINS';
+  drawPill(12, 8, 150, 50, pal.p1, l1, scores.p1, pal);
+  drawPill(W - 162, 8, 150, 50, pal.p2, l2, scores.p2, pal);
+
+  // Center title
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = pal.text;
+  ctx.font = 'bold 16px Arial';
+  ctx.fillText('CONNECT FOUR', W / 2, 26);
+
+  ctx.fillStyle = pal.subText;
+  ctx.font = 'bold 11px Arial';
+  ctx.fillText(`DRAWS: ${scores.draw}`, W / 2, 48);
+
+  // Board frame
+  ctx.save();
+  ctx.shadowColor = pal.boardGlow;
+  ctx.shadowBlur = 26;
+  ctx.fillStyle = pal.boardBg;
+  ctx.beginPath();
+  ctx.roundRect(BOARD_X - 10, BOARD_Y - 10, BOARD_W + 20, BOARD_H + 20, 28);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = pal.boardBorder;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(BOARD_X - 10, BOARD_Y - 10, BOARD_W + 20, BOARD_H + 20, 28);
+  ctx.stroke();
+
+  // Holes
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cx = BOARD_X + c * CELL + CELL / 2;
+      const cy = BOARD_Y + r * CELL + CELL / 2;
+
+      ctx.fillStyle = pal.hole;
+      ctx.beginPath();
+      ctx.arc(cx, cy, HOLE_R, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = pal.holeRim;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, HOLE_R - 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Placed discs
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = board[r][c];
+      if (!v) continue;
+
+      const cx = BOARD_X + c * CELL + CELL / 2;
+      const cy = BOARD_Y + r * CELL + CELL / 2;
+
+      let isWinCell = false;
+      if (winInfo) {
+        for (const [rr, cc] of winInfo.cells) {
+          if (rr === r && cc === c) { isWinCell = true; break; }
+        }
+      }
+
+      const glowBoost = isWinCell ? 0.5 + Math.sin(time * 6) * 0.5 : 0;
+      drawDisc(cx, cy, v, 1, 1, glowBoost);
+
+      if (isWinCell) {
+        ctx.save();
+        ctx.globalAlpha = 0.55 + Math.sin(time * 6) * 0.35;
+        ctx.strokeStyle = pal.win;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, DISC_R + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // Winning line
+  if (winInfo) {
+    const cells = winInfo.cells;
+    let a = cells[0], b2 = cells[0], maxD = -1;
+    for (let i = 0; i < cells.length; i++) {
+      for (let j = i + 1; j < cells.length; j++) {
+        const d = Math.hypot(cells[i][0] - cells[j][0], cells[i][1] - cells[j][1]);
+        if (d > maxD) { maxD = d; a = cells[i]; b2 = cells[j]; }
+      }
+    }
+
+    const x1 = BOARD_X + a[1] * CELL + CELL / 2;
+    const y1 = BOARD_Y + a[0] * CELL + CELL / 2;
+    const x2 = BOARD_X + b2[1] * CELL + CELL / 2;
+    const y2 = BOARD_Y + b2[0] * CELL + CELL / 2;
+
+    ctx.save();
+    ctx.globalAlpha = 0.6 + Math.sin(time * 7) * 0.3;
+    ctx.strokeStyle = pal.win;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = pal.win;
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Falling disc (clipped to its column)
+  if (falling) {
+    let sx = 1, sy = 1;
+    if (falling.phase === 'bounce') {
+      const k = falling.t / BOUNCE_TIME;
+      const squash = Math.sin(k * Math.PI) * 0.22;
+      sx = 1 + squash * 0.55;
+      sy = 1 - squash * 0.75;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(BOARD_X + falling.c * CELL, BOARD_Y - 4, CELL, BOARD_H + 8);
+    ctx.clip();
+    drawDisc(falling.x, falling.y, falling.player, sx, sy, 0.35);
+    ctx.restore();
+  }
+
+  // Particles
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.6));
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // Column selector + arrow
+  const canAct = gameState === 'playing' && !busy && !falling && !aiThinking &&
+                 (mode === 'pvp' || currentPlayer === 1);
+
+  let hlCol = selectorCol;
+  if (hoverCol !== null && canAct) hlCol = hoverCol;
+
+  const hlColor = currentPlayer === 1 ? pal.p1 : pal.p2;
+
+  ctx.save();
+  ctx.globalAlpha = canAct ? 0.11 : 0.05;
+  ctx.fillStyle = hlColor;
+  ctx.beginPath();
+  ctx.roundRect(BOARD_X + hlCol * CELL + 4, BOARD_Y - 6, CELL - 8, BOARD_H + 12, 14);
+  ctx.fill();
+  ctx.restore();
+
+  if (canAct) {
+    const bob = Math.sin(time * 7) * 4;
+    const cx = BOARD_X + hlCol * CELL + CELL / 2;
+    ctx.save();
+    ctx.translate(cx, BOARD_Y - 22 + bob);
+    ctx.fillStyle = hlColor;
+    ctx.shadowColor = hlColor;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(-10, -8);
+    ctx.lineTo(10, -8);
+    ctx.lineTo(0, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Bottom status
+  const st = getStatus();
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillStyle = st.color;
+  if (gameState === 'over') {
+    ctx.shadowColor = st.color;
+    ctx.shadowBlur = 14 + Math.sin(time * 6) * 8;
+  }
+  ctx.fillText(st.text, W / 2, 572);
+  ctx.restore();
+
+  ctx.restore(); // shake restore
+
+  // ============ READY OVERLAY ============
+  if (gameState === 'ready') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 8, 20, 0.74)';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = 'bold 38px Arial';
+    ctx.fillStyle = '#00e5ff';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 22;
+    ctx.fillText('🔴🟡 CONNECT FOUR', W / 2, H / 2 - 128);
+    ctx.shadowBlur = 0;
+
+    ctx.font = 'bold 16px Arial';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Drop discs • Connect 4 to win!', W / 2, H / 2 - 70);
+
+    ctx.font = '14px Arial';
+    ctx.fillStyle = '#81d4fa';
+    ctx.fillText('Tap a column OR use ◀ DROP ▶ buttons', W / 2, H / 2 - 26);
+    ctx.fillText('Arrow Keys + Space also work', W / 2, H / 2 + 2);
+    ctx.fillText('🤖 vs AI (Easy/Medium/Hard) • 👥 2 Players', W / 2, H / 2 + 36);
+
+    ctx.font = 'bold 18px Arial';
+    ctx.fillStyle = '#ffd93d';
+    ctx.fillText('Press START GAME', W / 2, H / 2 + 96);
+    ctx.restore();
+  }
+}
+
+// ============ MAIN LOOP ============
+let lastTime = performance.now();
+
+function loop(now) {
+  const dt = Math.min(0.045, (now - lastTime) / 1000);
+  lastTime = now;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+// ============ CANVAS INPUT ============
+function canvasPos(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left) * (W / rect.width),
+    y: (clientY - rect.top) * (H / rect.height)
+  };
+}
+
+function colFromX(x) {
+  if (x < BOARD_X || x > BOARD_X + BOARD_W) return null;
+  return Math.max(0, Math.min(COLS - 1, Math.floor((x - BOARD_X) / CELL)));
+}
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+
+  if (gameState === 'ready') { startGame(); return; }
+  if (gameState !== 'playing') return;
+
+  const t = e.changedTouches[0];
+  const p = canvasPos(t.clientX, t.clientY);
+  const col = colFromX(p.x);
+  if (col !== null) handleDrop(col);
+}, { passive: false });
+
+canvas.addEventListener('mousedown', e => {
+  if (gameState === 'ready') { startGame(); return; }
+  if (gameState !== 'playing') return;
+
+  const p = canvasPos(e.clientX, e.clientY);
+  const col = colFromX(p.x);
+  if (col !== null) handleDrop(col);
+});
+
+canvas.addEventListener('mousemove', e => {
+  const p = canvasPos(e.clientX, e.clientY);
+  hoverCol = colFromX(p.x);
+});
+
+canvas.addEventListener('mouseleave', () => {
+  hoverCol = null;
+});
+
+// ============ KEYBOARD ============
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (gameState === 'ready' || gameState === 'over') {
+      startGame();
+      return;
+    }
+    if (gameState === 'playing' && !busy && !falling && !aiThinking) {
+      handleDrop(selectorCol);
+    }
+    return;
+  }
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (gameState === 'playing') handleDrop(selectorCol);
+    return;
+  }
+
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+    e.preventDefault();
+    if (gameState === 'playing') {
+      selectorCol = Math.max(0, selectorCol - 1);
+      sounds.select();
+    }
+    return;
+  }
+
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+    e.preventDefault();
+    if (gameState === 'playing') {
+      selectorCol = Math.min(COLS - 1, selectorCol + 1);
+      sounds.select();
+    }
+    return;
+  }
+
+  // 1-7 direct drop
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 7) {
+    if (gameState === 'playing') handleDrop(n - 1);
+  }
+});
+
+// ============ BOXY TOUCH BUTTONS ============
+function bindHold(el, fn) {
+  const press = e => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    fn();
+  };
+  const release = e => {
+    e.preventDefault();
+    el.classList.remove('pressed');
+  };
+  el.addEventListener('touchstart', press, { passive: false });
+  el.addEventListener('touchend', release, { passive: false });
+  el.addEventListener('touchcancel', release, { passive: false });
+  el.addEventListener('mousedown', press);
+  el.addEventListener('mouseup', release);
+  el.addEventListener('mouseleave', release);
+}
+
+bindHold(btnLeft, () => {
+  if (gameState === 'ready') { startGame(); return; }
+  if (gameState !== 'playing') return;
+  selectorCol = Math.max(0, selectorCol - 1);
+  sounds.select();
+});
+
+bindHold(btnRight, () => {
+  if (gameState === 'ready') { startGame(); return; }
+  if (gameState !== 'playing') return;
+  selectorCol = Math.min(COLS - 1, selectorCol + 1);
+  sounds.select();
+});
+
+bindHold(btnDrop, () => {
+  if (gameState === 'ready' || gameState === 'over') { startGame(); return; }
+  handleDrop(selectorCol);
+});
+
+// ============ UI BUTTONS ============
+startBtn.addEventListener('click', () => {
+  startGame();
+});
+
+resetBtn.addEventListener('click', () => {
+  resetBoard(gameState !== 'ready');
+});
+
+soundBtn.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  soundBtn.textContent = soundEnabled ? '🔊 Sound: ON' : '🔇 Sound: OFF';
+});
+
+modeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    modeBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    diffRow.style.display = (mode === 'pvp') ? 'none' : 'flex';
+    resetBoard(false);
+  });
+});
+
+diffBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    diffBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+    resetBoard(false);
+  });
+});
+
+themeBtn.addEventListener('click', () => {
+  const isLight = document.body.classList.toggle('light');
+  themeBtn.textContent = isLight ? '☀️ Light' : '🌙 Dark';
+  saveTheme(isLight);
+});
+
+// ============ INIT ============
+loadScores();
+loadTheme();
+resetBoard(false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
